@@ -155,6 +155,7 @@ func withHeader(name, value string, next http.Handler) http.Handler {
 - Return `logRequests(mux)` from `setupRouter`.
 
 Why `package main` and not `internal/api`? Names starting with a lowercase letter are invisible outside their own package. If you'd rather put it in `internal/api`, call it `LogRequests` and use `api.LogRequests(mux)`.
+> DONE 2026-12-22
 
 **Round 3: status codes and panics.**
 - **Status:** `ResponseWriter` doesn't let you read the status back. Pass the handler a wrapper struct instead: it embeds the real writer and records the `WriteHeader` call.
