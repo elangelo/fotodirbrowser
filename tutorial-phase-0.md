@@ -295,6 +295,13 @@ A **struct** is a group of named fields: think of a C# class with only public fi
 ```go
 package config
 
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
 type Config struct {
 	MediaDir string // where the photos are
 	Addr     string // where the web server listens, e.g. ":3000"
