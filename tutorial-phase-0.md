@@ -146,6 +146,7 @@ func withHeader(name, value string, next http.Handler) http.Handler {
 - `HandleFunc` takes a plain function. `Handle` takes a value that has a `ServeHTTP` method, like your `DirectoryHandler` or what `http.StripPrefix` returns.
 - The return type becomes `http.Handler` because after round 2 you return the mux *wrapped* in middleware, and that's no longer a `*http.ServeMux`.
 - Run `go mod tidy`: chi and cors disappear from `go.mod`.
+> DONE 2026-12-22
 
 **Round 2: a logger that doesn't know the status yet.**
 - Create `cmd/fotodirbrowser/middleware.go` in `package main`.
