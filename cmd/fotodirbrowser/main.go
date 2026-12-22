@@ -8,9 +8,6 @@ import (
 	"os"            // OS operations
 	"path/filepath" // File path operations
 
-	// Router
-	// Middleware
-	// CORS handling
 	"github.com/elangelo/fotodirbrowser/internal/api" // Import our API package (adjust module name as needed)
 )
 
@@ -73,7 +70,7 @@ func setupRouter(mediaDir string) http.Handler {
 	// Check if dist directory exists
 	if _, err := os.Stat(frontendDistDir); os.IsNotExist(err) {
 		log.Printf("WARNING: Frontend dist directory not found at %s", frontendDistDir)
-		log.Printf("Run 'cd ../frontend && npm run build' to build the frontend")
+		log.Printf("Run 'cd ../frontend")
 	} else {
 		fmt.Printf("Serving frontend from: %s\n", frontendDistDir)
 	}
