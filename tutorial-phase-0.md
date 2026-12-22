@@ -232,6 +232,8 @@ func recoverPanics(next http.Handler) http.Handler {
 Wire them as `handler := logRequests(recoverPanics(mux))`. The outermost wrapper runs first.
 </details>
 
+> DONE 2026-12-22
+
 ## Step 0.4: Configuration and a small `main`
 
 **Concepts:**
