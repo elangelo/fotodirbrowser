@@ -158,7 +158,7 @@ Why `package main` and not `internal/api`? Names starting with a lowercase lette
 
 **Round 3: status codes and panics.**
 - **Status:** `ResponseWriter` doesn't let you read the status back. Pass the handler a wrapper struct instead: it embeds the real writer and records the `WriteHeader` call.
-- **Panics:** add `recoverPanics`, which turns a panic into a 500 and logs it.
+- **Panics:** write a second middleware yourself, `recoverPanics`. It replaces chi's `middleware.Recoverer` that you deleted in round 1, and has the same shape as `logRequests`: a `defer` with `recover()` around `next.ServeHTTP` turns a panic into a 500 and logs it. It's optional: `net/http` already survives a panicking handler (it logs the stack trace and drops the connection); this only turns that into a clean 500.
 - **Wiring:** wrap both, `return logRequests(recoverPanics(mux))`.
 
 <details><summary>Errors you might hit</summary>
