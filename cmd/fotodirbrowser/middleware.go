@@ -1,14 +1,14 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"time"
-	"log/slog"
 )
 
 type statusRecorder struct {
 	http.ResponseWriter // embedded: Header and Write are promoted
-	status int
+	status              int
 }
 
 func (r *statusRecorder) WriteHeader(code int) {

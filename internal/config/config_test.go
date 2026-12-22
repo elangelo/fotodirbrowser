@@ -16,7 +16,7 @@ func TestLoadDefaults(t *testing.T) {
 	dir := t.TempDir()
 	getenv := func(name string) string {
 		if name == "MEDIA_DIR" {
-             return dir
+			return dir
 		}
 		return ""
 	}
@@ -32,5 +32,23 @@ func TestLoadDefaults(t *testing.T) {
 
 	if cfg.MediaDir != dir {
 		t.Errorf("MediaDir = %q, want %q", cfg.MediaDir, dir)
+	}
+}
+
+func TestLoadDev(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(name string) string {
+		if name == "MEDIA_DIR" {
+			return dir
+		}
+		return ""
+	}
+
+	cfg, err := Load(getenv)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Dev != false {
+		t.Errorf("Dev = %v, want %v", cfg.Dev, false)
 	}
 }

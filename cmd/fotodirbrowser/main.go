@@ -2,14 +2,16 @@ package main
 
 // Import statements (like C# using)
 import (
-	"fmt"           // Formatted I/O (like Console.WriteLine)
+	"fmt" // Formatted I/O (like Console.WriteLine)
+	"io/fs"
 	"log"           // Logging
 	"net/http"      // HTTP server/client
 	"os"            // OS operations
 	"path/filepath" // File path operations
 
-	"github.com/elangelo/fotodirbrowser/internal/api" // Import our API package (adjust module name as needed)
+	"github.com/elangelo/fotodirbrowser/internal/api"    // Import our API package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
+	"github.com/elangelo/fotodirbrowser/web"
 )
 
 
@@ -66,6 +68,10 @@ func setupRouter(mediaDir string) http.Handler {
 
 	mediaFileServer := http.FileServer(http.Dir(mediaDir))
 	mux.Handle("GET /api/media/{path...}", http.StripPrefix("/api/media", mediaFileServer))
+
+    var static fs.FS = web.Files;
+
+	if cfg
 
 	frontendDistDir := "web"
 	// Check if dist directory exists
