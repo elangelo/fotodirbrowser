@@ -9,6 +9,7 @@ import (
 	"path/filepath" // File path operations
 
 	"github.com/elangelo/fotodirbrowser/internal/api" // Import our API package (adjust module name as needed)
+	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
 )
 
 
@@ -20,20 +21,13 @@ func main() {
 }
 
 func run() error {
-	// Get configuration from environment variables
-	// os.Getenv() returns empty string if not set
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "3000" // Default value
-	}
-
-	mediaDir := os.Getenv("MEDIA_DIR")
-	if mediaDir == "" {
-		mediaDir = "docs/example"
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
 	}
 
 	// Get absolute path for media directory
-	absMediaDir, err := filepath.Abs(mediaDir)
+	absMediaDir, err := filepath.Abs(cfg.MediaDir)
 	if err != nil {
 		return fmt.Errorf("invalid media directory: %w", err)
 	}
@@ -43,14 +37,14 @@ func run() error {
 		return fmt.Errorf("media directory does not exist: %s", absMediaDir)
 	}
 
-	fmt.Printf("Starting server on port %s\n", port)
+	fmt.Printf("Starting server on port %s\n", cfg.Addr)
 	fmt.Printf("Media directory: %s\n", absMediaDir)
 
 	// Create router (like ASP.NET routing)
 	router := setupRouter(absMediaDir)
 
 	// Start HTTP server (blocking call)
-	err = http.ListenAndServe(":"+port, router)
+	err = http.ListenAndServe(cfg.Addr, router)
 	if err != nil {
 		return fmt.Errorf("server failed to start: %w", err)
 	}
