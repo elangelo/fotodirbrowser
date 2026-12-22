@@ -487,6 +487,12 @@ Reading `c.err` after `<-c.done` is safe: closing the channel "happens before" t
   - In the browser it's one line: `new EventSource('/api/events')`.
 - **Every goroutine needs a way to stop.** The background scan gets the server's signal context, so Ctrl-C stops it. `run()` waits for it to finish, with a `WaitGroup` or a `done` channel, *before* the deferred `st.Close()` runs.
 
+- **Subcommands.** Until now the program did one thing. From here it has two: `fotodirbrowser serve` (the default) and `fotodirbrowser scan`.
+  - `os.Args` holds the command line: `os.Args[0]` is the program, `os.Args[1]` the first word after it.
+  - In `run`, look at `os.Args[1]` (if it exists) with a `switch`, and default to `serve`.
+  - Each subcommand parses its own options with a `flag.FlagSet`: `fs := flag.NewFlagSet("scan", flag.ExitOnError)`, then `path := fs.String("path", "", "only scan this folder")` and `fs.Parse(os.Args[2:])`. `fs.String` returns a *pointer*, so read the value as `*path` after `Parse`.
+  - An unknown word prints a short usage text and returns an error.
+
 **Do:**
 1. `fotodirbrowser scan [--path /2020] [--reextract]` opens the store, runs `FullScan` (or reconciles just the subtree under `--path`), prints the summary and exits. `--reextract` probes every file even when it's unchanged; use it after improving `media.Probe`.
 2. `serve` starts `scanner.Run(ctx, cfg.ScanInterval)` in a goroutine.

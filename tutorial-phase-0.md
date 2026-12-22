@@ -236,59 +236,207 @@ Wire them as `handler := logRequests(recoverPanics(mux))`. The outermost wrapper
 
 ## Step 0.4: Configuration and a small `main`
 
-**Concepts:**
-- **Keep `main` tiny.** `main` calls `run(…) error` and exits with a non-zero status if it returns an error. `run` can be tested. `log.Fatal` deep in the code can't be, because it calls `os.Exit` and skips every `defer`.
-- **Errors are values.** Functions return `(T, error)`, and the caller checks `if err != nil`. Add context as the error travels up: `fmt.Errorf("parse SCAN_INTERVAL %q: %w", v, err)`. `%w` *wraps* the error, so callers can still test for the cause with `errors.Is` / `errors.As`.
-- **No constructors.** A `Load` or `New…` function that returns a filled struct plays that role.
-- **Subcommands with `flag.FlagSet`.** The stdlib `flag` package parses `-name value` and `--name=value`. One `FlagSet` per subcommand gives you `fotodirbrowser serve` now, and `fotodirbrowser scan --path /2020` in Phase 1.
+Right now `main.go` reads `PORT` and `MEDIA_DIR` itself, and calls `log.Fatal` when something is wrong. In this step you move the settings into their own package, learn how Go handles errors, and write your first test. There are four rounds; the program builds after every one.
 
-**Do:**
-1. Package `internal/config`:
-   - A `Config` struct with the settings from the plan's table: `MediaDir`, `DataDir`, `Addr`, `ScanInterval time.Duration`, `ThumbWorkers int`, `Dev bool`.
-   - `func Load(getenv func(string) string) (Config, error)`. Taking `getenv` as a parameter (`os.Getenv` in production) makes it testable without touching the real environment.
-   - Validate:
-     - `MEDIA_DIR` is required, must be a directory, and is made absolute with `filepath.Abs`.
-     - `SCAN_INTERVAL` is parsed with `time.ParseDuration`.
-     - `THUMB_WORKERS` defaults to `runtime.NumCPU()`.
-2. In `main.go`, `os.Args[1]` selects the subcommand, defaulting to `serve`. Give each subcommand its own `flag.FlagSet`. An unknown subcommand prints usage and exits with status 2.
-3. Write your first test, `internal/config/config_test.go`. Make it table-driven: a slice of cases, each with an env map and the expected result or error, looped with `t.Run(tc.name, …)`.
+### Round 1: errors, the Go way
 
-Here's the table-driven pattern, the Go equivalent of xUnit's `[Theory]` + `[InlineData]`. `parseSize` is only an example:
+Go has no exceptions. A function that can fail returns one extra value, of type `error`:
 
 ```go
-func TestParseSize(t *testing.T) {
-	tests := []struct {
-		name    string
-		in      string
-		want    int
-		wantErr bool
-	}{
-		{"plain", "300", 300, false},
-		{"empty", "", 0, true},
+abs, err := filepath.Abs(mediaDir) // two return values
+if err != nil {                    // nil means "no error"
+	return fmt.Errorf("MEDIA_DIR %q: %w", mediaDir, err)
+}
+// from here on, abs is valid
+```
+
+- **`:=` vs `=`:** `:=` declares new variables and assigns them in one go. `=` assigns to variables that already exist.
+- **`nil`** is Go's `null`. An `err` that is `nil` means the call worked.
+- **`fmt.Errorf`** builds an error message.
+  - `%q` prints a string in quotes.
+  - `%w` puts the original error *inside* the new one ("wrapping" it).
+
+  The final message reads like a trail: `MEDIA_DIR "/nope": stat /nope: no such file or directory`.
+- **`if err != nil { return … }`** after every call that can fail is the most common code in Go. It's repetitive on purpose: you can always see where things can go wrong.
+
+**Do:** split `main` in two. `main` only calls `run` and reports its error; everything else moves into `run`:
+
+```go
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := parseSize(tc.in)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
-			}
-			if got != tc.want {
-				t.Errorf("got %d, want %d", got, tc.want)
-			}
-		})
+}
+
+func run() error {
+	// everything that used to be in main goes here
+}
+```
+
+- Inside `run`, replace every `log.Fatal(…)` with a `return fmt.Errorf(…)`.
+- End `run` with `return http.ListenAndServe(…)`. It only returns when the server stops, and then with the reason.
+- `if err := run(); err != nil` is an `if` with a short statement in front: it calls `run()`, stores the result in `err`, then tests it. `err` only exists inside that `if`.
+
+**Why bother:** `log.Fatal` ends the program on the spot.
+- Anything you `defer` never runs. In Phase 1 that would be closing the database.
+- A function that may kill the whole process can't be tested.
+
+Returning errors up to `main` fixes both.
+
+✅ `go build ./...` works. `MEDIA_DIR=/nope go run ./cmd/fotodirbrowser` prints one `error: …` line and stops, and `echo $?` shows `1`.
+
+### Round 2: a `config` package
+
+A **struct** is a group of named fields: think of a C# class with only public fields and no methods. Names starting with a capital letter are visible from other packages (`public`); lowercase ones aren't.
+
+**Do:** create `internal/config/config.go`:
+
+```go
+package config
+
+type Config struct {
+	MediaDir string // where the photos are
+	Addr     string // where the web server listens, e.g. ":3000"
+}
+```
+
+and a function that fills it. Start with this one; it handles `MEDIA_DIR` and `ADDR`:
+
+```go
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		Addr: ":3000", // the default
+	}
+
+	mediaDir := getenv("MEDIA_DIR")
+	if mediaDir == "" {
+		return Config{}, errors.New("MEDIA_DIR is not set")
+	}
+	abs, err := filepath.Abs(mediaDir)
+	if err != nil {
+		return Config{}, fmt.Errorf("MEDIA_DIR %q: %w", mediaDir, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return Config{}, fmt.Errorf("MEDIA_DIR: %w", err)
+	}
+	if !info.IsDir() {
+		return Config{}, fmt.Errorf("MEDIA_DIR %q is not a directory", abs)
+	}
+	cfg.MediaDir = abs
+
+	if addr := getenv("ADDR"); addr != "" {
+		cfg.Addr = addr
+	}
+
+	return cfg, nil
+}
+```
+
+Things to notice:
+- **`getenv func(string) string`** is a parameter whose type is *a function* that takes a string and returns a string, like `Func<string, string>` in C#.
+  - In the real program you pass `os.Getenv` itself, without parentheses: you hand over the function, you don't call it.
+  - In a test you pass a fake. That's the whole reason for the parameter.
+- **`Config{}`** is an empty `Config`. Every field has its *zero value*: `""` for strings, `0` for numbers, `false` for booleans. On an error you return that together with the error; the caller ignores the `Config` anyway.
+- **`return cfg, nil`** means: here's the result, and there was no error.
+- **`ADDR` replaces the old `PORT`.** It's the whole listen address: `:3000`, or `127.0.0.1:3000` to listen only on your own machine.
+
+✅ `go build ./...` works. Nothing uses the package yet.
+
+### Round 3: use it from `run`
+
+**Do:** at the top of `run`:
+
+```go
+cfg, err := config.Load(os.Getenv)
+if err != nil {
+	return err
+}
+```
+
+Then:
+- delete the old `PORT`/`MEDIA_DIR` code;
+- call `setupRouter(cfg.MediaDir)`;
+- listen on `cfg.Addr`.
+
+Your editor adds the import `github.com/elangelo/fotodirbrowser/internal/config` for you; if it doesn't, add it yourself.
+
+✅ `MEDIA_DIR=docs/example go run ./cmd/fotodirbrowser` serves the UI on port 3000 as before. Without `MEDIA_DIR` you get `error: MEDIA_DIR is not set`. There's no default directory any more, so from now on always set `MEDIA_DIR`.
+
+### Round 4: your first test
+
+Go tests are plain functions in files ending in `_test.go`, next to the code they test.
+
+**Do:** create `internal/config/config_test.go`:
+
+```go
+package config
+
+import "testing"
+
+func TestLoadNeedsMediaDir(t *testing.T) {
+	getenv := func(name string) string { return "" } // a fake: every variable is empty
+
+	_, err := Load(getenv)
+
+	if err == nil {
+		t.Fatal("expected an error when MEDIA_DIR is empty, got nil")
 	}
 }
 ```
 
-✅ Three checks:
-- `go test ./internal/config -v` passes.
-- `MEDIA_DIR=/nope go run ./cmd/fotodirbrowser` exits with a clear one-line error.
-- `go run ./cmd/fotodirbrowser bogus` prints usage.
+- **Test functions** have a name starting with `Test` and take `t *testing.T`. `go test` finds and runs all of them.
+- **`getenv := func(name string) string { … }`** is a function written inline, like a C# lambda, stored in a variable.
+- **`_`** throws away a return value you don't need.
+- **`t.Fatal` vs `t.Errorf`:** `t.Fatal` fails the test and stops it right there. `t.Errorf` fails it but keeps going, so you see every wrong field at once.
 
-<details><summary>Hint: a fake getenv</summary>
+Now write a second test yourself, `TestLoadDefaults`:
+- a fake `getenv` that returns a real directory for `"MEDIA_DIR"` and `""` for anything else;
+- check that `cfg.MediaDir` is that directory and `cfg.Addr` is `":3000"`.
 
-A map does the job: `env := map[string]string{"MEDIA_DIR": dir}`, then pass `func(k string) string { return env[k] }`. A missing key returns the zero value `""`, just like an unset variable. `t.TempDir()` gives you a directory that exists and is cleaned up after the test.
+Use `t.TempDir()` for the directory: it creates an empty one and deletes it after the test.
+
+✅ `go test ./internal/config -v` shows both tests as `PASS`. Then break `Load` on purpose (change the default to `":4000"`) and watch `TestLoadDefaults` fail.
+
+<details><summary>Spoiler: TestLoadDefaults</summary>
+
+```go
+func TestLoadDefaults(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(name string) string {
+		if name == "MEDIA_DIR" {
+			return dir
+		}
+		return ""
+	}
+
+	cfg, err := Load(getenv)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.MediaDir != dir {
+		t.Errorf("MediaDir = %q, want %q", cfg.MediaDir, dir)
+	}
+	if cfg.Addr != ":3000" {
+		t.Errorf("Addr = %q, want %q", cfg.Addr, ":3000")
+	}
+}
+```
+The inline function can use `dir` from the surrounding test: it "captures" the variable, just like a C# lambda.
 </details>
+
+### The other settings: add them when you need them
+
+The plan lists more settings: `DATA_DIR`, `SCAN_INTERVAL`, `THUMB_WORKERS` and `DEV`. Add each one to `Config` when a step first needs it, with one more test. Step 0.5 needs `DEV`; Phase 1 needs the rest. The patterns:
+
+| Kind of setting | How |
+|---|---|
+| text with a default | like `ADDR` |
+| a duration, like `6h` | `time.ParseDuration(s)` returns `(time.Duration, error)` |
+| a number | `strconv.Atoi(s)` returns `(int, error)`; default `runtime.NumCPU()` |
+| on/off | `cfg.Dev = getenv("DEV") == "1"` |
 
 ## Step 0.5: Embed the frontend and drop Node.js
 
@@ -311,7 +459,7 @@ A map does the job: `env := map[string]string{"MEDIA_DIR": dir}`, then pass `fun
 2. In `web/index.html`, replace `<script src="/js/bundle.js"></script>` with `<script type="module" src="/js/main.js"></script>`.
 3. In `main.go`, pick the filesystem and serve it:
    - `var static fs.FS = web.Files`;
-   - if `cfg.Dev`, use `os.DirFS("web")` instead;
+   - if `cfg.Dev`, use `os.DirFS("web")` instead (add `Dev` to your `Config` first, see the end of step 0.4);
    - `mux.Handle("GET /", http.FileServerFS(static))`.
 4. Delete what's left of `frontend/`: `server.js`, `package.json`, `webpack.config.js`, `README.md` and `.github/`. Remove the Node.js entries from `.gitignore`.
 5. Delete the dead code:
@@ -345,7 +493,36 @@ The frontend was written for the old Express server. It calls `/api/breadcrumb`,
     "navigation": {"previous": null, "next": "/2021"}}
    ```
    `previous` and `next` are the sibling directories before and after the current one, sorted by name.
-3. Put the pure part (path → breadcrumbs) in its own function and give it a table-driven test. Cover `/`, `/2020`, `/2020/2020-01-01` and a trailing slash.
+3. Put the pure part (path → breadcrumbs) in its own function and give it a *table-driven* test. Cover `/`, `/2020`, `/2020/2020-01-01` and a trailing slash.
+
+A table-driven test runs the same check over a list of cases, like xUnit's `[Theory]` + `[InlineData]`. Here's the pattern, with an example function `parseSize`:
+
+```go
+func TestParseSize(t *testing.T) {
+	tests := []struct { // a list of anonymous structs: one per case
+		name    string
+		in      string
+		want    int
+		wantErr bool
+	}{
+		{"plain", "300", 300, false},
+		{"empty", "", 0, true},
+	}
+	for _, tc := range tests { // range loops over the list; _ skips the index
+		t.Run(tc.name, func(t *testing.T) { // each case shows up as its own sub-test
+			got, err := parseSize(tc.in)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Errorf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+```
+
+For breadcrumbs, `want` is a slice of crumbs rather than an `int`. Compare slices with `slices.Equal(got, tc.want)`; it works because a crumb struct holding only strings can be compared with `==`.
 
 ✅ The browser shows folders, breadcrumbs and working ◀ ▶ folder navigation. Thumbnails are still full-size originals; Phase 2 fixes that.
 
@@ -437,7 +614,6 @@ Replace the PHP `.vscode/launch.json` with:
       "request": "launch",
       "mode": "auto",
       "program": "${workspaceFolder}/cmd/fotodirbrowser",
-      "args": ["serve"],
       "env": {
         "MEDIA_DIR": "${workspaceFolder}/docs/example",
         "DATA_DIR": "${workspaceFolder}/data",
