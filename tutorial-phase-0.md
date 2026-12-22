@@ -447,38 +447,135 @@ The plan lists more settings: `DATA_DIR`, `SCAN_INTERVAL`, `THUMB_WORKERS` and `
 
 > DONE 2026-12-22
 
-## Step 0.5: Embed the frontend and drop Node.js
+## Step 0.5: Build the frontend into the binary and drop Node.js
 
-**Concepts:**
-- **`//go:embed`** compiles files into the binary. The directive goes right above a variable of type `embed.FS`. It names files or directories relative to the Go file's own directory, and can't use `..`, so the Go file must live in or above `web/`.
-  - Put a tiny package inside `web/`: a file `web/web.go` that starts with `package web` and contains
-    ```go
-    //go:embed index.html css js
-    var Files embed.FS
-    ```
-  - Names starting with `.` or `_` are skipped unless you use the `all:` prefix.
-- **`io/fs.FS`** is the read-only filesystem interface: `Open(name) (fs.File, error)`. `embed.FS`, `os.DirFS("web")` and, later, `os.Root.FS()` all implement it.
-  - That's how DEV mode works: production serves the embedded `fs.FS`, and `DEV=1` serves `os.DirFS("web")`, so you can edit JS or CSS and just reload.
-  - The handler doesn't know which one it got: the same idea as depending on an interface in C#.
-- **`http.FileServerFS(fsys)`** serves any `fs.FS`, with `index.html` handling, `Last-Modified`, `Range` and content types.
-- **ES modules need no bundler.** Browsers load `import { API } from './api.js'` natively when the entry script is `<script type="module">`. Module scripts run deferred, before `DOMContentLoaded`, so `main.js` doesn't change.
+Right now the frontend files sit in `web/`, and the server reads them from disk with `http.Dir("web")`. That only works when you start the program from the repository root. In this step:
+- the browser loads the JavaScript without webpack;
+- the files get compiled *into* the binary, so one file is the whole app;
+- `DEV=1` switches back to reading from disk while you work on the frontend.
+
+There are five rounds. Build and run after each one.
+
+> **Tip before you start:** `gofmt -l .` lists Go files that aren't formatted the Go way; right now that's most of yours, because of mixed tabs and spaces. Run `gofmt -w .` once to fix them all, and turn on format-on-save in VS Code (`"editor.formatOnSave": true`) so it never comes back.
+
+### Round 1: the `DEV` setting
+
+This is the "on/off" pattern from the end of step 0.4.
 
 **Do:**
-1. Create `web/web.go` as above.
-2. In `web/index.html`, replace `<script src="/js/bundle.js"></script>` with `<script type="module" src="/js/main.js"></script>`.
-3. In `main.go`, pick the filesystem and serve it:
-   - `var static fs.FS = web.Files`;
-   - if `cfg.Dev`, use `os.DirFS("web")` instead (add `Dev` to your `Config` first, see the end of step 0.4);
-   - `mux.Handle("GET /", http.FileServerFS(static))`.
-4. Delete what's left of `frontend/`: `server.js`, `package.json`, `webpack.config.js`, `README.md` and `.github/`. Remove the Node.js entries from `.gitignore`.
-5. Delete the dead code:
-   - `web/js/mosaic.js` and `web/css/mosaic.css`, plus its `<link>` in `index.html`;
-   - the 1/2/3 shortcuts and `switchLayout` in `keyboard.js`. They call `setLayoutType`, which `JustifiedLayout` doesn't have.
+1. In `internal/config/config.go`, add a field to `Config`:
+   ```go
+   Dev bool // serve web/ from disk instead of the copy inside the binary
+   ```
+2. In `Load`, just before `return cfg, nil`:
+   ```go
+   cfg.Dev = getenv("DEV") == "1"
+   ```
+   `getenv("DEV") == "1"` is a comparison, so its value is `true` or `false`, and that goes straight into the field. Any other value, or no `DEV` at all, means `false`.
+3. Add a test `TestLoadDev`, like your `TestLoadDefaults`, where the fake `getenv` also returns `"1"` for `"DEV"`. Check `cfg.Dev` is `true`. (`TestLoadDefaults` can check it's `false`.)
 
-✅ Three checks:
-- **It's really embedded:** `go build -o fdb ./cmd/fotodirbrowser`, copy `fdb` to a directory outside the repo, and run it there with `MEDIA_DIR` set. The page still loads.
-- **DEV mode:** with `DEV=1`, a CSS edit shows up on reload without rebuilding.
-- **Scripts load:** the browser console shows no 404s for scripts. Folders don't load yet; that's the next step.
+✅ `go test ./internal/config -v` passes. Nothing uses `Dev` yet.
+
+### Round 2: JavaScript without webpack
+
+The frontend is split over several files (`main.js` imports `api.js`, `gallery.js`, …). webpack glued them into one `bundle.js`. Modern browsers can follow those `import` lines themselves, if the first script is loaded as a *module*.
+
+**Do:**
+1. In `web/index.html`, replace
+   ```html
+   <script src="/js/bundle.js"></script>
+   ```
+   with
+   ```html
+   <script type="module" src="/js/main.js"></script>
+   ```
+2. While you're in `index.html`, delete `<link rel="stylesheet" href="/css/mosaic.css">`.
+3. Delete the dead code, which nothing uses:
+   - `git rm web/js/mosaic.js web/css/mosaic.css`;
+   - in `web/js/keyboard.js`, the block starting with `// Layout switching` (the three `addShortcut(['1'] …)`, `['2']` and `['3']` calls) and the `switchLayout` method further down. They call a method that doesn't exist.
+
+Your server still reads `web/` from disk, so you can test this before touching Go.
+
+✅ Start the server, open `http://localhost:3000`, and open the browser's developer tools (F12):
+- **Network tab:** `main.js`, `api.js`, `gallery.js`, … all load with status 200. Nothing asks for `bundle.js`.
+- **Console tab:** no errors about scripts.
+
+Folders still don't show up: the page asks for `/api/breadcrumb`, which doesn't exist yet. That's step 0.6.
+
+### Round 3: compile the files into the binary
+
+Go can put files inside the compiled program with a special comment, `//go:embed`.
+
+**Do:** create `web/web.go` (yes, a Go file in the frontend folder):
+
+```go
+// Package web holds the frontend files, compiled into the binary.
+package web
+
+import "embed"
+
+//go:embed index.html css js
+var Files embed.FS
+```
+
+How this works:
+- **`//go:embed`** is a comment that the compiler reads as an instruction. There's no space between `//` and `go:embed`, and it must sit directly above a variable.
+- **`index.html css js`** is the list of files and folders to include. Folders are included with everything inside them.
+- **`embed.FS`** is the type of that variable: a read-only, in-memory folder holding those files.
+- **The paths are relative to the folder of the `.go` file,** and may not go up with `..`. That's why this file lives *inside* `web/`: from `cmd/fotodirbrowser/` you can't reach `../../web`.
+- **`package web`** makes `web/` a Go package of its own, which `main` can import. `Files` starts with a capital letter, so `main` can use it as `web.Files`.
+
+✅ `go build ./...` works. The program doesn't use `web.Files` yet.
+
+### Round 4: serve the embedded files
+
+`http.FileServer(http.Dir("web"))` reads from disk. `http.FileServerFS(…)` serves from anything that *behaves like* a folder of files. Go describes "behaves like a folder" with an interface, `fs.FS` (from the `io/fs` package). Both of these satisfy it:
+- `web.Files`, the copy inside the binary;
+- `os.DirFS("web")`, the real folder on disk.
+
+That's the same idea as ASP.NET's `IFileProvider`, with its `EmbeddedFileProvider` and `PhysicalFileProvider`. The file server doesn't care which one it gets.
+
+**Do:**
+1. In `run`, just before `router := setupRouter(…)`, choose the files:
+   ```go
+   var static fs.FS = web.Files
+   if cfg.Dev {
+   	static = os.DirFS("web")
+   }
+   ```
+   - `var static fs.FS = web.Files` declares a variable whose type is the *interface* `fs.FS`, and starts it with the embedded files. Because its type is the interface, it may later hold the folder on disk instead.
+   - With `static := web.Files` the type would be `embed.FS`, and `static = os.DirFS("web")` would no longer compile. That's why this line spells out the type.
+2. Pass it to `setupRouter`. Change the signature to:
+   ```go
+   func setupRouter(mediaDir string, static fs.FS) http.Handler {
+   ```
+   and the call to `setupRouter(absMediaDir, static)`.
+3. In `setupRouter`, replace everything from `frontendDistDir := "web"` up to and including `mux.Handle("GET /", frontendServer)` with one line:
+   ```go
+   mux.Handle("GET /", http.FileServerFS(static))
+   ```
+4. Fix the imports: add `"io/fs"` and `"github.com/elangelo/fotodirbrowser/web"`, and remove `"log"` (nothing uses it any more). Go refuses to build with an unused import, and the error message tells you which one.
+
+Optional cleanup while you're in `run`: `config.Load` already makes `MEDIA_DIR` absolute and checks that it exists. The `filepath.Abs` and `os.Stat` lines in `run` do the same thing a second time, so you can delete them and use `cfg.MediaDir` directly. Then `"path/filepath"` becomes an unused import too.
+
+✅ Two checks:
+- **It's really embedded.** Build a binary and run it from a directory that has no `web/` folder:
+  ```bash
+  go build -o /tmp/fdb ./cmd/fotodirbrowser
+  cd /tmp && MEDIA_DIR=$OLDPWD/docs/example ./fdb
+  ```
+  `http://localhost:3000` still shows the page, so the files come from inside `fdb`. (`$OLDPWD` is the directory you were in before `cd`.)
+- **DEV mode.** From the repo root, run `DEV=1 MEDIA_DIR=docs/example go run ./cmd/fotodirbrowser`, change a color in `web/css/main.css`, and reload the browser: the change shows without rebuilding. Without `DEV=1` you'd have to rebuild, because the binary holds the old copy.
+
+### Round 5: remove Node.js
+
+Nothing uses the old Express server or webpack any more.
+
+**Do:**
+1. `git rm -r frontend`
+2. In `.gitignore`, delete the block under `# Node.js / Frontend` (`node_modules/`, `frontend/dist/`, the `npm`/`yarn` lines and `package-lock.json`).
+
+✅ `git status` shows `frontend/` as deleted, `go build ./...` still works, and you no longer need Node.js installed for this project.
 
 ## Step 0.6: Make the UI work again (a throwaway exercise)
 
