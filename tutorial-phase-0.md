@@ -90,6 +90,8 @@ Hints and sketches are folded away. Open them only when you're stuck.
 `main.go` serves `../frontend/dist`, which no longer exists. You'll replace that in step 0.5, so for now it only has to compile.
 </details>
 
+>> DONE 2026-12-22
+
 ## Step 0.3: Replace chi with the standard library
 
 **Concepts:**

@@ -29,6 +29,8 @@ go-backend/*.so
 go-backend/*.dylib
 go-backend/photoserver
 go-backend/cmd/server/server
+fotodirbrowser
+data/
 
 # Test binaries
 *.test
