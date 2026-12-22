@@ -11,8 +11,15 @@ import (
 	"github.com/elangelo/fotodirbrowser/internal/api" // Import our API package (adjust module name as needed)
 )
 
-// main() is the entry point (like C# Main())
+
 func main() {
+	if err := run(); err != nil {
+        fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)	
+	}
+}
+
+func run() error {
 	// Get configuration from environment variables
 	// os.Getenv() returns empty string if not set
 	port := os.Getenv("PORT")
@@ -28,12 +35,12 @@ func main() {
 	// Get absolute path for media directory
 	absMediaDir, err := filepath.Abs(mediaDir)
 	if err != nil {
-		log.Fatal("Invalid media directory:", err)
+		return fmt.Errorf("invalid media directory: %w", err)
 	}
 
 	// Verify media directory exists
 	if _, err := os.Stat(absMediaDir); os.IsNotExist(err) {
-		log.Fatal("Media directory does not exist:", absMediaDir)
+		return fmt.Errorf("media directory does not exist: %s", absMediaDir)
 	}
 
 	fmt.Printf("Starting server on port %s\n", port)
@@ -45,9 +52,9 @@ func main() {
 	// Start HTTP server (blocking call)
 	err = http.ListenAndServe(":"+port, router)
 	if err != nil {
-		// log.Fatal prints error and exits (like throw)
-		log.Fatal("Server failed to start:", err)
+		return fmt.Errorf("server failed to start: %w", err)
 	}
+	return nil
 }
 
 // setupRouter creates and configures the HTTP router
