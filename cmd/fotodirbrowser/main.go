@@ -81,7 +81,7 @@ func setupRouter(mediaDir string) http.Handler {
 	frontendServer := http.FileServer(http.Dir(frontendDistDir))
 	mux.Handle("GET /", frontendServer)
 	// Return configured router
-	return logRequests(mux)
+	return logRequests(recoverPanics(mux))
 }
 
 // HTTP handler function
