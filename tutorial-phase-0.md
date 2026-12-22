@@ -445,6 +445,8 @@ The plan lists more settings: `DATA_DIR`, `SCAN_INTERVAL`, `THUMB_WORKERS` and `
 | a number | `strconv.Atoi(s)` returns `(int, error)`; default `runtime.NumCPU()` |
 | on/off | `cfg.Dev = getenv("DEV") == "1"` |
 
+> DONE 2026-12-22
+
 ## Step 0.5: Embed the frontend and drop Node.js
 
 **Concepts:**
