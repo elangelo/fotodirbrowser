@@ -1,2 +1,4 @@
 github.com/rwcarlsen/goexif v0.0.0-20190401172101-9e8deecbddbd h1:CmH9+J6ZSsIjUK3dcGsnCnO41eRBOnY12zwkn5qVwgc=
 github.com/rwcarlsen/goexif v0.0.0-20190401172101-9e8deecbddbd/go.mod h1:hPqNNc0+uJM6H+SuU8sEs5K5IQeKccPqeSjfgcKGgPk=
+golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 h1:3lIWPYDjtq0tNi9p9znXm2uQA+O8wCwfsFJo1YX3iuo=
+golang.org/x/exp v0.0.0-20261221221335-b60be12c2001/go.mod h1:yQNWZSf4gBbOR5JnOhNe004XISHw2NlzKE9YD4krasM=
