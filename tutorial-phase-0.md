@@ -581,27 +581,121 @@ Nothing uses the old Express server or webpack any more.
 
 ## Step 0.6: Make the UI work again (a throwaway exercise)
 
-The frontend was written for the old Express server. It calls `/api/breadcrumb`, which returns 404 here, so no folder loads. Phase 2 replaces all of this with `/api/dir`. Fixing it now is still worth it: it's a good first real handler, and you get a working UI to look at.
+Open the app now and no folders show up. Two things are wrong:
+- **The page asks for `/api/breadcrumb`,** gets a 404, and gives up. That endpoint only existed in the old Express server.
+- **The JSON field names don't match** what the JavaScript reads. It looks for `relativePath`; your Go code sends `path`.
 
-**Concepts:**
-- **Struct tags** set JSON names: ``Path string `json:"relativePath"` `` is the Go version of `[JsonPropertyName("relativePath")]`. Only exported (capitalized) fields are encoded.
-- **nil vs empty slices:** a nil `[]string` encodes as `null`, but an empty one (`[]string{}`) encodes as `[]`. JavaScript that calls `.length` on `null` throws, so initialize slices you return as JSON.
-- **Pointers for "maybe absent":** a nil `*string` encodes as `null`.
-- **`path` vs `path/filepath`:** `path` is for slash-separated paths, like URLs and the API's `/2020/2020-01-01`. `filepath` is for paths on the operating system. Use `path.Dir`, `path.Base` and `path.Clean` on API paths.
-- **`slices` and `strings` packages:** `strings.Split`, `slices.Index`, `slices.Sort`.
+In this step you fix both. Phase 2 throws all of this away and replaces it with one endpoint, `/api/dir`. It's still worth doing: it's a good first real handler, and you get a working UI to look at. There are four rounds.
+
+### Round 1: JSON names with struct tags
+
+Concepts:
+- **`encoding/json` turns a struct into JSON.** Only fields whose name starts with a capital letter are included.
+- **A struct tag sets the JSON name.** It's the text between backticks after the field's type: ``Path string `json:"relativePath"` `` sends the field as `relativePath`. It's the Go version of C#'s `[JsonPropertyName("relativePath")]`.
+- **nil vs empty slice.** `var tags []string` is a *nil* slice, which becomes `null` in JSON. `[]string{}` is an *empty* slice, which becomes `[]`. JavaScript that calls `.length` on `null` crashes, so always give JSON lists a real empty slice.
 
 **Do:**
-1. In `internal/api/types.go`:
-   - tag the `Path` fields `json:"relativePath"`;
-   - add ``Type string `json:"type"` `` (always `"folder"`) and `Tags []string` to `FolderItem`;
-   - fill them in `readDirectory`.
-2. Add a handler for `GET /api/breadcrumb?path=` that returns:
-   ```json
-   {"breadcrumbs": [{"name": "Home", "path": "/"}, {"name": "2020", "path": "/2020"}],
-    "navigation": {"previous": null, "next": "/2021"}}
+1. In `internal/api/types.go`, change the tag of `MediaItem.Path` from `json:"path"` to `json:"relativePath"`.
+2. Replace `FolderItem` with:
+   ```go
+   type FolderItem struct {
+   	Type string   `json:"type"`         // always "folder"
+   	Name string   `json:"name"`         // Folder name
+   	Path string   `json:"relativePath"` // Relative path from media root
+   	Tags []string `json:"tags"`         // empty until Phase 4
+   }
    ```
-   `previous` and `next` are the sibling directories before and after the current one, sorted by name.
-3. Put the pure part (path → breadcrumbs) in its own function and give it a *table-driven* test. Cover `/`, `/2020`, `/2020/2020-01-01` and a trailing slash.
+   The gallery uses `type` to tell folders from photos.
+3. In `internal/api/directory.go`, in `readDirectory`, fill in the two new fields where the `FolderItem` is built:
+   ```go
+   folder := FolderItem{
+   	Type: "folder",
+   	Name: name,
+   	Path: filepath.Join(relativePath, name),
+   	Tags: []string{},
+   }
+   ```
+
+✅ With the server running:
+```bash
+curl -s 'localhost:3000/api/directory?path=/2020'
+```
+prints
+```json
+{"currentPath":"/2020","folders":[{"type":"folder","name":"2020-01-01","relativePath":"/2020/2020-01-01","tags":[]}],"media":[],"tags":[]}
+```
+
+### Round 2: the breadcrumb function
+
+The breadcrumb bar shows where you are: **Home › 2020 › 2020-01-01**. Each part is a link. You'll write that as a *pure* function: it gets a string and returns a value, and touches no disk or network. Pure functions are the easiest code to test.
+
+Concepts:
+- **`path` vs `path/filepath`.**
+  - `path` handles paths with forward slashes, like the API's `/2020/2020-01-01`.
+  - `path/filepath` handles paths on your operating system's disk.
+  - Use `path` for API paths and `filepath` for disk paths.
+- **`strings.Split(s, "/")`** cuts a string at every `/` and returns a slice of the pieces. `"/2020/2020-01-01"` becomes `["", "2020", "2020-01-01"]`: the piece before the first `/` is an empty string.
+- **`for _, part := range parts { … }`** loops over a slice. `range` gives two values per item, the index and the item; `_` throws the index away. That's C#'s `foreach (var part in parts)`.
+- **`append(slice, item)`** returns the slice with one item added. Always assign the result back: `crumbs = append(crumbs, c)`. It's roughly `List<T>.Add`.
+
+**Do:** create `internal/api/breadcrumb.go`:
+
+```go
+package api
+
+// Crumb is one link in the breadcrumb bar.
+type Crumb struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+```
+
+Then write the function yourself:
+
+```go
+// breadcrumbs turns "/2020/2020-01-01" into Home, 2020, 2020-01-01.
+func breadcrumbs(p string) []Crumb {
+	// your code
+}
+```
+
+It should return:
+
+| Input | Output |
+|---|---|
+| `/` | `Home → /` |
+| `/2020` | `Home → /`, `2020 → /2020` |
+| `/2020/2020-01-01` | `Home → /`, `2020 → /2020`, `2020-01-01 → /2020/2020-01-01` |
+
+The steps:
+1. Start with a slice that already holds the Home crumb: `crumbs := []Crumb{{Name: "Home", Path: "/"}}`.
+2. Keep a string `current := ""`.
+3. Loop over `strings.Split(p, "/")`, and skip empty pieces with `if part == "" { continue }`.
+4. For every other piece, add `"/" + part` to `current` and append a crumb with that name and path.
+5. Return `crumbs`.
+
+<details><summary>Spoiler: breadcrumbs</summary>
+
+```go
+func breadcrumbs(p string) []Crumb {
+	crumbs := []Crumb{{Name: "Home", Path: "/"}}
+	current := ""
+	for _, part := range strings.Split(p, "/") {
+		if part == "" {
+			continue
+		}
+		current = current + "/" + part
+		crumbs = append(crumbs, Crumb{Name: part, Path: current})
+	}
+	return crumbs
+}
+```
+Add `"strings"` to the imports.
+</details>
+
+✅ `go build ./...` works.
+
+### Round 3: a table-driven test
 
 A table-driven test runs the same check over a list of cases, like xUnit's `[Theory]` + `[InlineData]`. Here's the pattern, with an example function `parseSize`:
 
@@ -630,87 +724,343 @@ func TestParseSize(t *testing.T) {
 }
 ```
 
-For breadcrumbs, `want` is a slice of crumbs rather than an `int`. Compare slices with `slices.Equal(got, tc.want)`; it works because a crumb struct holding only strings can be compared with `==`.
+**Do:** create `internal/api/breadcrumb_test.go` with `TestBreadcrumbs`.
+- **Cases:** `/`, `/2020`, `/2020/2020-01-01`, and `/2020/` (a trailing slash must not add an empty crumb).
+- **Expected values:** each case's `want` is a `[]Crumb`. You can write the crumbs short, as `{"Home", "/"}`: the values fill the fields in order.
+- **Comparing:** compare the result with `slices.Equal(got, tc.want)`. That works because a struct holding only strings can be compared with `==`.
 
-✅ The browser shows folders, breadcrumbs and working ◀ ▶ folder navigation. Thumbnails are still full-size originals; Phase 2 fixes that.
+<details><summary>Spoiler: TestBreadcrumbs</summary>
 
-<details><summary>Hint: siblings</summary>
+```go
+package api
 
-`os.ReadDir` already returns entries sorted by name. Keep the directories, find the current name with `slices.Index`, then look at index−1 and index+1. The root `/` has no siblings.
+import (
+	"slices"
+	"testing"
+)
+
+func TestBreadcrumbs(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []Crumb
+	}{
+		{"root", "/", []Crumb{{"Home", "/"}}},
+		{"year", "/2020", []Crumb{{"Home", "/"}, {"2020", "/2020"}}},
+		{"day", "/2020/2020-01-01", []Crumb{{"Home", "/"}, {"2020", "/2020"}, {"2020-01-01", "/2020/2020-01-01"}}},
+		{"trailing slash", "/2020/", []Crumb{{"Home", "/"}, {"2020", "/2020"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := breadcrumbs(tc.in)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("breadcrumbs(%q) = %v, want %v", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+```
+</details>
+
+✅ `go test ./internal/api -v` shows `TestBreadcrumbs` with four passing sub-tests: `root`, `year`, `day` and `trailing_slash`.
+
+### Round 4: the `/api/breadcrumb` handler
+
+The frontend expects this answer:
+
+```json
+{"breadcrumbs": [{"name": "Home", "path": "/"}, {"name": "2008", "path": "/2008"}],
+ "navigation": {"previous": "/2004", "next": "/2020"}}
+```
+
+`previous` and `next` are the folders next to the current one, sorted by name. When there's none, the value is `null`.
+
+Concepts:
+- **Pointers for "maybe absent".**
+  - `*string` means "a pointer to a string". A pointer is either `nil`, which becomes `null` in JSON, or points at a string.
+  - `&prev` takes the address of the variable `prev`, so `&prev` has type `*string`. It's the closest thing Go has to C#'s `string?`.
+- **Method values.**
+  - The handler is a method on your existing `DirectoryHandler`, so it can use `h.MediaRoot`.
+  - `dirHandler.ServeBreadcrumb`, without parentheses, is that method bound to `dirHandler`: a function value, like a C# method group turned into a delegate.
+  - Its signature is `func(http.ResponseWriter, *http.Request)`, so you register it with `HandleFunc`.
+- **`path.Clean("/" + p)`.** It removes `.` and `..` parts, and it can never climb above the leading `/`. `/../etc` becomes `/etc`, which is inside your media folder. That makes the path safe to join with `MediaRoot`.
+- **`slices.Index(list, item)`** returns the position of `item`, or `-1` when it isn't there.
+
+**Do:**
+1. Add these types to `breadcrumb.go`:
+   ```go
+   // Navigation holds the sibling folders before and after the current one.
+   // A nil pointer becomes null in JSON: "there is no previous/next folder".
+   type Navigation struct {
+   	Previous *string `json:"previous"`
+   	Next     *string `json:"next"`
+   }
+
+   // BreadcrumbResponse is what /api/breadcrumb returns.
+   type BreadcrumbResponse struct {
+   	Breadcrumbs []Crumb    `json:"breadcrumbs"`
+   	Navigation  Navigation `json:"navigation"`
+   }
+   ```
+2. Add the handler. Read it line by line; every part is something you've seen:
+   ```go
+   // ServeBreadcrumb handles GET /api/breadcrumb?path=...
+   func (h *DirectoryHandler) ServeBreadcrumb(w http.ResponseWriter, r *http.Request) {
+   	p := path.Clean("/" + r.URL.Query().Get("path"))
+   	resp := BreadcrumbResponse{Breadcrumbs: breadcrumbs(p)}
+
+   	if p != "/" { // the root has no siblings
+   		parent := path.Dir(p) // "/2020/2020-01-01" → "/2020"
+   		entries, err := os.ReadDir(filepath.Join(h.MediaRoot, parent))
+   		if err == nil {
+   			var siblings []string
+   			for _, e := range entries { // os.ReadDir returns them sorted by name
+   				if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+   					siblings = append(siblings, e.Name())
+   				}
+   			}
+   			i := slices.Index(siblings, path.Base(p)) // path.Base: "/2020/2020-01-01" → "2020-01-01"
+   			if i > 0 {
+   				prev := path.Join(parent, siblings[i-1])
+   				resp.Navigation.Previous = &prev
+   			}
+   			if i >= 0 && i < len(siblings)-1 {
+   				next := path.Join(parent, siblings[i+1])
+   				resp.Navigation.Next = &next
+   			}
+   		}
+   	}
+
+   	w.Header().Set("Content-Type", "application/json")
+   	json.NewEncoder(w).Encode(resp)
+   }
+   ```
+   The imports of `breadcrumb.go` become `encoding/json`, `net/http`, `os`, `path`, `path/filepath`, `slices` and `strings`.
+3. In `setupRouter`, right after the `/api/directory` line:
+   ```go
+   mux.HandleFunc("GET /api/breadcrumb", dirHandler.ServeBreadcrumb)
+   ```
+
+✅ With `MEDIA_DIR=docs/example`:
+```bash
+curl -s 'localhost:3000/api/breadcrumb?path=/2008'
+# {"breadcrumbs":[{"name":"Home","path":"/"},{"name":"2008","path":"/2008"}],"navigation":{"previous":"/2004","next":"/2020"}}
+curl -s 'localhost:3000/api/breadcrumb?path=/../etc'
+# stays inside the media folder: Home › etc, no siblings
+```
+Then open `http://localhost:3000` in the browser:
+- folders show up, with breadcrumbs and working ◀ ▶ buttons;
+- clicking a folder opens it, and clicking a photo opens the lightbox.
+
+Two things you'll notice in the Network tab, both fine until Phase 2:
+- **Every image is loaded twice, first with status 307.** The frontend builds `/api/media//2020/…` (a double slash), and the router redirects that to the clean URL.
+- **The "thumbnails" are the full-size originals.**
+
+<details><summary>Errors you might hit</summary>
+
+- **`cannot use prev (variable of type string) as *string value in assignment`**
+  You wrote `resp.Navigation.Previous = prev`. The field holds a *pointer*, so give it the address: `&prev`.
+- **`undefined: slices`** (or `strings`, `path`, …)
+  The import is missing. VS Code adds it on save if the Go extension is set up; otherwise add it to the `import (…)` block yourself.
+- **`cannot use dirHandler.ServeBreadcrumb (value of type func(w http.ResponseWriter, r *http.Request)) as http.Handler value in argument to mux.Handle`**
+  Use `HandleFunc`, not `Handle`: you're passing a function.
+- **`not enough arguments in call to dirHandler.ServeBreadcrumb` … `have () want (http.ResponseWriter, *http.Request)`**
+  You wrote `dirHandler.ServeBreadcrumb()` with parentheses, which *calls* it. Leave the parentheses off to pass the method itself.
+- **Folders appear as broken images, and clicking one opens the lightbox.**
+  `Type: "folder"` is missing in `readDirectory`.
 </details>
 
 ## Step 0.7: Graceful shutdown and server timeouts
 
-**Concepts:**
-- **`context.Context`** is roughly `CancellationToken` + deadline + request-scoped values. By convention it's the first parameter: `func Do(ctx context.Context, …)`. Every incoming request has one, `r.Context()`, which is cancelled when the client disconnects.
-- **`signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)`** returns a context that's cancelled on Ctrl-C or `docker stop`.
-- **`http.Server{…}` instead of `http.ListenAndServe`** gives you two things:
-  - `ReadHeaderTimeout`, which protects against clients that send headers very slowly;
-  - `Shutdown(ctx)`, which stops accepting new connections and waits for the requests in flight.
+Right now Ctrl-C kills the server immediately, even in the middle of a request. In Phase 1 that gets worse: the database would be closed without warning. In this step the server stops properly instead:
+- it stops accepting new connections;
+- it lets the requests in progress finish;
+- it exits with status 0.
 
-  Don't set a short `WriteTimeout`: streaming a video is one long response.
-- **Goroutines and channels:**
-  - `go f()` runs `f` concurrently.
-  - A channel receive, `<-ch`, blocks until a value arrives or the channel is closed.
-  - `select` waits for whichever of several channel operations is ready first.
+There are two rounds.
 
-**Do:**
-1. Start `srv.ListenAndServe()` in a goroutine.
-2. Wait for the signal context.
-3. Call `srv.Shutdown` with a 10-second timeout context (`context.WithTimeout`, followed by `defer cancel()`).
-4. Treat `http.ErrServerClosed` from `ListenAndServe` as normal.
+### Round 1: an `http.Server` you can control
 
-✅ Start the server, request `/health`, press Ctrl-C. You see a "shutting down" log line, and `echo $?` prints `0`.
+`http.ListenAndServe(addr, handler)` is a shortcut. It creates a server you never get to see, so you can't tell it to stop. Create the server yourself instead.
 
-<details><summary>Hint: the shape</summary>
+**Do:** in `run`, replace the `http.ListenAndServe` call and its `if err != nil` with:
 
 ```go
+srv := &http.Server{
+	Addr:              cfg.Addr,
+	Handler:           router,
+	ReadHeaderTimeout: 10 * time.Second,
+}
+if err := srv.ListenAndServe(); err != nil {
+	return fmt.Errorf("server failed to start: %w", err)
+}
+return nil
+```
+
+- **`&http.Server{…}`** creates a struct value and takes its address, so `srv` is a `*http.Server`, a pointer. Its methods need the pointer, because they change the server's state. In C# terms, think `new HttpServer { … }`, a reference you can call methods on.
+- **`ReadHeaderTimeout`** drops a client that takes longer than 10 seconds to send its request headers. Without it, someone could hold connections open forever by sending headers very slowly.
+- **`10 * time.Second`:** a `time.Duration` is a number of nanoseconds, and `time.Second` is one second's worth, so you multiply.
+
+Don't set `WriteTimeout`: streaming a long video is one long response, and a write timeout would cut it off.
+
+Add `"time"` to the imports.
+
+✅ The server works exactly as before.
+
+### Round 2: stop on Ctrl-C
+
+Concepts, one at a time:
+- **`context.Context`** carries a "please stop" signal through your program. It's roughly C#'s `CancellationToken`:
+  - `ctx.Done()` returns a channel that gets closed when the context is cancelled;
+  - every HTTP request has one, `r.Context()`, which is cancelled when the browser disconnects.
+- **`signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)`** returns a context that's cancelled when the program gets Ctrl-C (`os.Interrupt`) or `docker stop` (`SIGTERM`). It also returns a `stop` function that releases the signal handling; `defer stop()` calls it when `run` returns.
+- **A goroutine:** `go f()` starts `f` running *at the same time* as the rest of your code, like `Task.Run(f)`. `srv.ListenAndServe()` blocks until the server stops, so it must run in a goroutine, or `run` could never get to the shutdown code.
+- **A channel, `chan error`,** is a pipe for passing values between goroutines.
+  - `errc <- err` sends a value into the pipe; `err := <-errc` receives one, waiting until it arrives.
+  - `make(chan error, 1)` gives the channel room for one value, so the goroutine can always send and finish even if nobody is receiving any more.
+- **`select`** waits on several channel operations and runs the case for whichever is ready first, like `await Task.WhenAny(…)`.
+- **`srv.Shutdown(ctx)`** stops accepting new connections and waits for running requests to finish, but no longer than `ctx` allows. `context.WithTimeout(…, 10*time.Second)` makes a context that cancels itself after 10 seconds, and `defer cancel()` cleans it up.
+
+**Do:** replace the code from Round 1 with:
+
+```go
+srv := &http.Server{
+	Addr:              cfg.Addr,
+	Handler:           router,
+	ReadHeaderTimeout: 10 * time.Second,
+}
+
+// ctx is cancelled when you press Ctrl-C or Docker sends SIGTERM.
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 defer stop()
 
-errc := make(chan error, 1) // buffered, so the goroutine never blocks on send
-go func() { errc <- srv.ListenAndServe() }()
+errc := make(chan error, 1)
+go func() {
+	errc <- srv.ListenAndServe() // only returns when the server stops
+}()
 
 select {
-case err := <-errc: // failed to start, e.g. port in use
-	return err
+case err := <-errc: // the server stopped by itself, e.g. the port was taken
+	return fmt.Errorf("server failed to start: %w", err)
 case <-ctx.Done(): // Ctrl-C or SIGTERM
 }
-// … Shutdown with a timeout context
+
+fmt.Println("shutting down")
+shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+if err := srv.Shutdown(shutdownCtx); err != nil {
+	return fmt.Errorf("shutdown: %w", err)
+}
+return nil
 ```
-</details>
+
+- **`go func() { … }()`** defines an anonymous function and starts it as a goroutine in one go. The `()` at the end calls it.
+- **`case <-ctx.Done():`** has an empty body. Once it fires, the code simply continues after the `select`.
+
+Add `"context"`, `"os/signal"` and `"syscall"` to the imports.
+
+✅ Three checks:
+- **Clean stop.** Start the server, open the page, press Ctrl-C. It prints `shutting down`, and `echo $?` shows `0`.
+- **Port already in use.** Start a second copy while the first one runs. It stops right away with `error: server failed to start: listen tcp :3000: bind: address already in use`, and exit status `1`.
+- **Fast `docker stop`.** After step 0.8, `docker stop` finishes in well under a second, because the server reacts to SIGTERM. Without this step Docker waits 10 seconds and then kills it.
 
 ## Step 0.8: Docker and CI
 
-**Concepts:**
-- **Static binaries.** With `CGO_ENABLED=0`, the Go binary doesn't depend on the system's C library, so it runs in any Linux image.
-  - `-trimpath` removes your local paths from the binary.
-  - `-ldflags="-s -w"` strips debug symbols, for a smaller release binary.
-- **Cross-compiling** takes two environment variables: `GOOS=linux GOARCH=arm64 go build …`.
-- **Multi-stage Dockerfile:** compile in the `golang` image, then copy only the binary into a slim runtime image that has the tools it calls.
+GitHub Actions builds a Docker image on every push, from a `Dockerfile` in the repository root. Since step 0.2 there isn't one (the old one is in `legacy/`), so every build fails. In this step you write a new one. There are four rounds.
 
-**Do:**
-1. Write a root `Dockerfile`:
-   - **Build stage:** `FROM golang:1.27 AS build`. Copy `go.mod` and `go.sum` first and run `go mod download`; that layer stays cached until the dependencies change. Then copy the rest and build with `CGO_ENABLED=0`.
-   - **Runtime stage:** `FROM debian:trixie-slim`.
-     - `apt-get install -y --no-install-recommends ffmpeg libvips-tools`.
-     - Copy the binary to `/usr/local/bin/fotodirbrowser`.
-     - Create and switch to a non-root user whose uid can read your photos on the NAS.
-     - `ENTRYPOINT ["/usr/local/bin/fotodirbrowser"]`, `CMD ["serve"]`, `EXPOSE 3000`.
-2. Write a `.dockerignore` listing `.git`, `legacy/`, `data/` and `docs/`.
-3. Push. The existing workflow builds the root `Dockerfile`, so CI goes green. (Optional: update the actions to their current major versions.)
+### Round 1: the Dockerfile
 
-✅ Build and run:
+A *multi-stage* Dockerfile uses two images:
+- **a big one with the Go compiler,** to build the program;
+- **a small one that only runs it,** with the program copied in.
+
+The compiler never ends up in the final image.
+
+Concepts:
+- **`CGO_ENABLED=0`** builds a program that doesn't depend on the system's C library. It runs on any Linux, including a different distribution than the one it was built on.
+- **`-trimpath`** removes your machine's directory names from the binary.
+- **`-ldflags="-s -w"`** strips debugging information, for a smaller file. Keep it for Docker only: you want that information locally, for the debugger.
+
+**Do:** create `Dockerfile` in the repository root:
+
+```dockerfile
+# Stage 1: compile the Go program.
+FROM golang:1.27 AS build
+WORKDIR /src
+# Dependencies first: this layer is reused until go.mod or go.sum change.
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /fotodirbrowser ./cmd/fotodirbrowser
+
+# Stage 2: a small image with only the program and the tools it calls.
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg libvips-tools \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /fotodirbrowser /usr/local/bin/fotodirbrowser
+RUN useradd --system --uid 1000 app
+USER app
+EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/fotodirbrowser"]
+```
+
+Line by line:
+- **`FROM golang:1.27 AS build`** starts from the official Go image and names this stage `build`.
+- **`COPY go.mod go.sum ./` then `RUN go mod download`** downloads the dependencies *before* copying your code. Docker caches each step, so as long as `go.mod` and `go.sum` don't change, the next build skips the download.
+- **`COPY . .` and `RUN … go build`** copy your code and compile it to `/fotodirbrowser`.
+- **`FROM debian:trixie-slim`** starts the second, final image.
+  - `ffmpeg` and `libvips-tools` are the external programs that Phase 1 (`ffprobe`) and Phase 2 (`vipsthumbnail`) call.
+  - `rm -rf /var/lib/apt/lists/*` throws away the package lists apt downloaded, so they don't take space in the image.
+- **`COPY --from=build …`** takes just the compiled program from the first stage.
+- **`useradd …` and `USER app`** run the program as an ordinary user instead of root. On the NAS, that user (uid `1000`) must be able to read your photos. If your photos belong to another uid, use that number instead.
+- **`ENTRYPOINT`** is the command the container runs.
+
+### Round 2: `.dockerignore`
+
+`COPY . .` copies everything in the folder into the build. Leave out what the build doesn't need: it makes builds faster, and keeps `.git` out of the image.
+
+**Do:** create `.dockerignore`:
+```
+.git
+legacy
+data
+docs
+```
+
+### Round 3: build and run it
+
+✅ From the repository root:
 ```bash
 docker build -t fotodirbrowser .
 docker run --rm -p 3000:3000 -e MEDIA_DIR=/media \
   -v "$PWD/docs/example:/media:ro" fotodirbrowser
 ```
-The UI works. `docker image ls fotodirbrowser` shows that most of the image is ffmpeg, not your binary.
+- **`-p 3000:3000`** makes the container's port 3000 reachable as port 3000 on your machine.
+- **`-e MEDIA_DIR=/media`** sets the environment variable your `config.Load` reads.
+- **`-v "$PWD/docs/example:/media:ro"`** makes your example folder appear inside the container as `/media`, read-only (`:ro`).
+
+`http://localhost:3000` works as before. In another terminal:
+- **`docker image ls fotodirbrowser`** shows about 600 MB, almost all of it ffmpeg; your program is about 7 MB.
+- **`docker stop` on the container** returns in well under a second, thanks to step 0.7.
+
+### Round 4: CI
+
+**Do:** commit and push. Then open the repository's **Actions** tab on GitHub and check that the `ci` workflow is green.
+
+If it fails on one of the `uses:` lines rather than on your Dockerfile, the action version is too old. Bump each `uses:` to the current major version shown on that action's GitHub page, for example `actions/checkout@v3` → the latest `v`.
+
+✅ The workflow is green, and a new image appears under the repository's **Packages**.
 
 ## Step 0.9: Debugging
 
-Replace the PHP `.vscode/launch.json` with:
+A debugger lets you pause the program on a line, look at variables, and step through code one line at a time. Go's debugger is called Delve (`dlv`); the VS Code Go extension installs it and drives it for you.
+
+### Round 1: a launch configuration
+
+`.vscode/launch.json` tells VS Code how to start the program under the debugger. The current one is for PHP.
+
+**Do:** replace `.vscode/launch.json` with:
 
 ```json
 {
@@ -724,7 +1074,6 @@ Replace the PHP `.vscode/launch.json` with:
       "program": "${workspaceFolder}/cmd/fotodirbrowser",
       "env": {
         "MEDIA_DIR": "${workspaceFolder}/docs/example",
-        "DATA_DIR": "${workspaceFolder}/data",
         "DEV": "1"
       }
     }
@@ -732,14 +1081,38 @@ Replace the PHP `.vscode/launch.json` with:
 }
 ```
 
-Then try it out:
-1. Set a breakpoint in your breadcrumb handler and press F5.
-2. Load the page and look at `r.URL.Query()`.
-3. In the debug console, evaluate an expression such as `len(entries)`.
+- **`"type": "go"`** uses the Go extension.
+- **`"program"`** is the package to build: your `main` package.
+- **`"env"`** sets the environment variables your `config.Load` reads. `${workspaceFolder}` is the repository root.
 
-The terminal equivalent is `dlv debug ./cmd/fotodirbrowser -- serve`.
+### Round 2: stop on a breakpoint
 
-✅ You stopped on a breakpoint and stepped into `os.ReadDir`.
+**Do:**
+1. **Set a breakpoint.** Open `internal/api/breadcrumb.go` and click left of the line number of `resp := BreadcrumbResponse{…}`. A red dot appears.
+2. **Start debugging.** Press F5; the debug toolbar appears at the top.
+3. **Trigger it.** Open `http://localhost:3000` and click a folder. VS Code jumps to your breakpoint and highlights the line.
+4. **Look around:**
+   - The **Variables** panel on the left shows `p`, `r` and `w`. Expand `r` → `URL` to see the request.
+   - In the **Debug Console**, type an expression such as `p` or `len(p)` and press Enter.
+5. **Step through:**
+   - **F10** (Step Over) runs the current line and stops at the next one.
+   - **F11** (Step Into) goes *into* a function call. Try it on `breadcrumbs(p)`.
+   - **F5** continues until the next breakpoint.
+6. Watch `siblings` fill up while you step through the loop.
+
+✅ You stopped on a breakpoint, stepped into `breadcrumbs`, and saw `siblings` in the Variables panel.
+
+<details><summary>Errors you might hit</summary>
+
+- **"Failed to launch: could not find dlv" or similar.**
+  Open the command palette (Ctrl-Shift-P), run **Go: Install/Update Tools**, select `dlv` and install it.
+- **"go: command not found" when starting.**
+  VS Code doesn't see `/usr/local/go/bin`. Add it to your PATH in `~/.profile` (see "Before you start"), log out and back in, and restart VS Code.
+- **The breakpoint is a grey hollow circle and never hits.**
+  The file you set it in isn't part of the program being debugged, or you set it on a comment or blank line. Put it on a line with code.
+</details>
+
+Without VS Code, the terminal equivalent is `MEDIA_DIR=docs/example dlv debug ./cmd/fotodirbrowser`, then `break internal/api/breadcrumb.go:42` (use your line number), `continue`, `print p`, `next`.
 
 ## Wrap-up
 
