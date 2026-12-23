@@ -4,21 +4,18 @@ package main
 import (
 	"fmt" // Formatted I/O (like Console.WriteLine)
 	"io/fs"
-	"log"           // Logging
-	"net/http"      // HTTP server/client
-	"os"            // OS operations
-	"path/filepath" // File path operations
+	"net/http" // HTTP server/client
+	"os"       // OS operations
 
 	"github.com/elangelo/fotodirbrowser/internal/api"    // Import our API package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/web"
 )
 
-
 func main() {
 	if err := run(); err != nil {
-        fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)	
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
 	}
 }
 
@@ -28,22 +25,16 @@ func run() error {
 		return err
 	}
 
-	// Get absolute path for media directory
-	absMediaDir, err := filepath.Abs(cfg.MediaDir)
-	if err != nil {
-		return fmt.Errorf("invalid media directory: %w", err)
-	}
-
-	// Verify media directory exists
-	if _, err := os.Stat(absMediaDir); os.IsNotExist(err) {
-		return fmt.Errorf("media directory does not exist: %s", absMediaDir)
-	}
-
 	fmt.Printf("Starting server on port %s\n", cfg.Addr)
-	fmt.Printf("Media directory: %s\n", absMediaDir)
+	fmt.Printf("Media directory: %s\n", cfg.MediaDir)
+
+	var static fs.FS = web.Files
+	if cfg.Dev {
+		static = os.DirFS("web")
+	}
 
 	// Create router (like ASP.NET routing)
-	router := setupRouter(absMediaDir)
+	router := setupRouter(cfg.MediaDir, static)
 
 	// Start HTTP server (blocking call)
 	err = http.ListenAndServe(cfg.Addr, router)
@@ -55,8 +46,8 @@ func run() error {
 
 // setupRouter creates and configures the HTTP router
 // This is like Startup.cs ConfigureServices in ASP.NET
-func setupRouter(mediaDir string) http.Handler {
-	
+func setupRouter(mediaDir string, static fs.FS) http.Handler {
+
 	mux := http.NewServeMux()
 
 	// Define routes (like app.MapGet in ASP.NET)
@@ -69,21 +60,7 @@ func setupRouter(mediaDir string) http.Handler {
 	mediaFileServer := http.FileServer(http.Dir(mediaDir))
 	mux.Handle("GET /api/media/{path...}", http.StripPrefix("/api/media", mediaFileServer))
 
-    var static fs.FS = web.Files;
-
-	if cfg
-
-	frontendDistDir := "web"
-	// Check if dist directory exists
-	if _, err := os.Stat(frontendDistDir); os.IsNotExist(err) {
-		log.Printf("WARNING: Frontend dist directory not found at %s", frontendDistDir)
-		log.Printf("Run 'cd ../frontend")
-	} else {
-		fmt.Printf("Serving frontend from: %s\n", frontendDistDir)
-	}
-
-	frontendServer := http.FileServer(http.Dir(frontendDistDir))
-	mux.Handle("GET /", frontendServer)
+	mux.Handle("GET /", http.FileServerFS(static))
 	// Return configured router
 	return logRequests(recoverPanics(mux))
 }

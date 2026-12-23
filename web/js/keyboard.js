@@ -4,7 +4,7 @@ export class KeyboardHandler {
         this.app = null;
         this.isEnabled = true;
         this.shortcuts = new Map();
-        
+
         this.init();
     }
 
@@ -14,10 +14,10 @@ export class KeyboardHandler {
      */
     init(app = null) {
         this.app = app;
-        
+
         // Set up default shortcuts
         this.setupDefaultShortcuts();
-        
+
         // Add global event listener
         document.addEventListener('keydown', (e) => {
             if (this.isEnabled) {
@@ -126,27 +126,6 @@ export class KeyboardHandler {
             this.showHelp();
         });
 
-        // Layout switching
-        this.addShortcut(['1'], (e) => {
-            if (!this.isInputFocused()) {
-                e.preventDefault();
-                this.switchLayout('grid');
-            }
-        });
-
-        this.addShortcut(['2'], (e) => {
-            if (!this.isInputFocused()) {
-                e.preventDefault();
-                this.switchLayout('masonry');
-            }
-        });
-
-        this.addShortcut(['3'], (e) => {
-            if (!this.isInputFocused()) {
-                e.preventDefault();
-                this.switchLayout('flex');
-            }
-        });
     }
 
     /**
@@ -185,20 +164,20 @@ export class KeyboardHandler {
 
         // Build key combination string
         const keys = [];
-        
+
         if (e.ctrlKey) keys.push('Ctrl');
         if (e.altKey) keys.push('Alt');
         if (e.shiftKey) keys.push('Shift');
         if (e.metaKey) keys.push('Meta');
-        
+
         // Add the main key
         let mainKey = e.key;
         if (mainKey === ' ') mainKey = 'Space';
-        
+
         keys.push(mainKey);
-        
+
         const keyString = keys.join('+').toLowerCase();
-        
+
         // Check for exact match
         const shortcut = this.shortcuts.get(keyString);
         if (shortcut) {
@@ -240,7 +219,7 @@ export class KeyboardHandler {
         const activeElement = document.activeElement;
         const inputTypes = ['input', 'textarea', 'select'];
         return inputTypes.includes(activeElement.tagName.toLowerCase()) ||
-               activeElement.contentEditable === 'true';
+            activeElement.contentEditable === 'true';
     }
 
     /**
@@ -249,7 +228,7 @@ export class KeyboardHandler {
     toggleVideoPlayback() {
         const modal = document.getElementById('modal');
         const video = modal?.querySelector('video');
-        
+
         if (video) {
             if (video.paused) {
                 video.play();
@@ -342,15 +321,6 @@ export class KeyboardHandler {
     }
 
     /**
-     * Switch gallery layout
-     * @param {string} layout - Layout type
-     */
-    switchLayout(layout) {
-        this.app?.mosaicLayout?.setLayoutType(layout);
-        this.showToast(`Switched to ${layout} layout`);
-    }
-
-    /**
      * Show help dialog
      */
     showHelp() {
@@ -409,9 +379,9 @@ Esc: Close panels/modals
             z-index: 10000;
             font-size: 14px;
         `;
-        
+
         document.body.appendChild(toast);
-        
+
         setTimeout(() => {
             toast.remove();
         }, 2000);

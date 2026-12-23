@@ -577,6 +577,8 @@ Nothing uses the old Express server or webpack any more.
 
 ✅ `git status` shows `frontend/` as deleted, `go build ./...` still works, and you no longer need Node.js installed for this project.
 
+> DONE 2026-12-23
+
 ## Step 0.6: Make the UI work again (a throwaway exercise)
 
 The frontend was written for the old Express server. It calls `/api/breadcrumb`, which returns 404 here, so no folder loads. Phase 2 replaces all of this with `/api/dir`. Fixing it now is still worth it: it's a good first real handler, and you get a working UI to look at.
