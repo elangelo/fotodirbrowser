@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rwcarlsen/goexif/exif"
@@ -91,6 +93,35 @@ func (h *DirectoryHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *DirectoryHandler) ServeBreadcrumb(w http.ResponseWriter, r *http.Request) {
+	p := path.Clean("/" + r.URL.Query().Get("path"))
+	resp := BreadcrumbResponse{Breadcrumbs: breadcrumbs(p)}
+
+	if p != "/" {
+		parent := path.Dir(p)
+		entries, err := os.ReadDir(filepath.Join(h.MediaRoot, parent))
+		if err == nil {
+			var siblings []string
+			for _, entry := range entries {
+				if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+					siblings = append(siblings, entry.Name())
+				}
+			}
+			i := slices.Index(siblings, path.Base(p))
+			if i > 0 {
+				prev := path.Join(parent, siblings[i-1])
+				resp.Navigation.Previous = &prev
+			}
+			if i >= 0 && i < len(siblings)-1 {
+				next := path.Join(parent, siblings[i+1])
+				resp.Navigation.Next = &next
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(resp)
+}
+
 // readDirectory reads a directory and returns the response
 func (h *DirectoryHandler) readDirectory(fullPath, relativePath string) (*DirectoryResponse, error) {
 	// Read directory entries
@@ -120,8 +151,11 @@ func (h *DirectoryHandler) readDirectory(fullPath, relativePath string) (*Direct
 		if entry.IsDir() {
 			// It's a folder
 			folder := FolderItem{
+				Type: "folder",
 				Name: name,
 				Path: filepath.Join(relativePath, name),
+				//TODO: Read tags from .tags file in this folder
+				Tags: []string{},
 			}
 			response.Folders = append(response.Folders, folder)
 		} else {

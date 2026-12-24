@@ -870,6 +870,8 @@ Two things you'll notice in the Network tab, both fine until Phase 2:
   `Type: "folder"` is missing in `readDirectory`.
 </details>
 
+>DONE: 2026-12-24
+
 ## Step 0.7: Graceful shutdown and server timeouts
 
 Right now Ctrl-C kills the server immediately, even in the middle of a request. In Phase 1 that gets worse: the database would be closed without warning. In this step the server stops properly instead:

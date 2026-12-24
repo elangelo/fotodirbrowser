@@ -61,6 +61,9 @@ func setupRouter(mediaDir string, static fs.FS) http.Handler {
 	mux.Handle("GET /api/media/{path...}", http.StripPrefix("/api/media", mediaFileServer))
 
 	mux.Handle("GET /", http.FileServerFS(static))
+
+	mux.HandleFunc("GET /api/breadcrumb", dirHandler.ServeBreadcrumb)
+
 	// Return configured router
 	return logRequests(recoverPanics(mux))
 }
