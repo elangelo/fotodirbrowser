@@ -2,10 +2,14 @@ package main
 
 // Import statements (like C# using)
 import (
+	"context"
 	"fmt" // Formatted I/O (like Console.WriteLine)
 	"io/fs"
 	"net/http" // HTTP server/client
 	"os"       // OS operations
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/elangelo/fotodirbrowser/internal/api"    // Import our API package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
@@ -36,10 +40,31 @@ func run() error {
 	// Create router (like ASP.NET routing)
 	router := setupRouter(cfg.MediaDir, static)
 
-	// Start HTTP server (blocking call)
-	err = http.ListenAndServe(cfg.Addr, router)
-	if err != nil {
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errc := make(chan error, 1)
+	go func() {
+		errc <- srv.ListenAndServe() // only returns when the server stops
+	}()
+
+	select {
+	case err := <-errc: // the server stopped by itself, e.g. the port was taken
 		return fmt.Errorf("server failed to start: %w", err)
+	case <-ctx.Done():
+	}
+
+	fmt.Println("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("server shutdown failed: %w", err)
 	}
 	return nil
 }
