@@ -966,6 +966,8 @@ Add `"context"`, `"os/signal"` and `"syscall"` to the imports.
 - **Port already in use.** Start a second copy while the first one runs. It stops right away with `error: server failed to start: listen tcp :3000: bind: address already in use`, and exit status `1`.
 - **Fast `docker stop`.** After step 0.8, `docker stop` finishes in well under a second, because the server reacts to SIGTERM. Without this step Docker waits 10 seconds and then kills it.
 
+> DONE 2026-12-24
+
 ## Step 0.8: Docker and CI
 
 GitHub Actions builds a Docker image on every push, from a `Dockerfile` in the repository root. Since step 0.2 there isn't one (the old one is in `legacy/`), so every build fails. In this step you write a new one. There are four rounds.
