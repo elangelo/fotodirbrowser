@@ -1079,6 +1079,7 @@ A debugger lets you pause the program on a line, look at variables, and step thr
       "request": "launch",
       "mode": "auto",
       "program": "${workspaceFolder}/cmd/fotodirbrowser",
+      "cwd": "${workspaceFolder}",
       "env": {
         "MEDIA_DIR": "${workspaceFolder}/docs/example",
         "DEV": "1"
@@ -1090,6 +1091,7 @@ A debugger lets you pause the program on a line, look at variables, and step thr
 
 - **`"type": "go"`** uses the Go extension.
 - **`"program"`** is the package to build: your `main` package.
+- **`"cwd"`** is the directory the program starts in. Without it, VS Code starts the program in `cmd/fotodirbrowser`. With `DEV=1`, `os.DirFS("web")` then looks for `cmd/fotodirbrowser/web`, which doesn't exist, and every page is a 404.
 - **`"env"`** sets the environment variables your `config.Load` reads. `${workspaceFolder}` is the repository root.
 
 ### Round 2: stop on a breakpoint
