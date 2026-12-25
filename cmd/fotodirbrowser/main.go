@@ -8,11 +8,13 @@ import (
 	"net/http" // HTTP server/client
 	"os"       // OS operations
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/elangelo/fotodirbrowser/internal/api"    // Import our API package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
+	"github.com/elangelo/fotodirbrowser/internal/store"
 	"github.com/elangelo/fotodirbrowser/web"
 )
 
@@ -28,6 +30,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+
+	st, err := store.Open(context.Background(), filepath.Join(cfg.DataDir, "fotodirbrowser.db"))
+	if err != nil {
+		return fmt.Errorf("failed to open database: %w", err)
+	}
+	defer st.Close()
 
 	fmt.Printf("Starting server on port %s\n", cfg.Addr)
 	fmt.Printf("Media directory: %s\n", cfg.MediaDir)
