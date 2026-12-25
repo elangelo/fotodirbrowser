@@ -1,4 +1,4 @@
-FROM composer:2.4 AS build
+FROM composer:2.11 AS build
 WORKDIR /app
 
 COPY src/composer.json .
