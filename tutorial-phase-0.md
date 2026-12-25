@@ -1056,6 +1056,9 @@ If it fails on one of the `uses:` lines rather than on your Dockerfile, the acti
 
 ✅ The workflow is green, and a new image appears under the repository's **Packages**.
 
+DONE: 2026-12-25
+
+
 ## Step 0.9: Debugging
 
 A debugger lets you pause the program on a line, look at variables, and step through code one line at a time. Go's debugger is called Delve (`dlv`); the VS Code Go extension installs it and drives it for you.
