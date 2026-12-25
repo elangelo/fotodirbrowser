@@ -5,17 +5,22 @@ import (
 	"fmt" // Formatted I/O (like Console.WriteLine)
 	"os"
 	"path/filepath"
+	"time"
 )
 
 type Config struct {
-	MediaDir string // where the photos are
-	Addr     string // where the server listens, e.g., ":3000"
-	Dev      bool   // whether to run in development mode
+	MediaDir     string        // where the photos are
+	Addr         string        // where the server listens, e.g., ":3000"
+	Dev          bool          // whether to run in development mode
+	DataDir      string        // where the database lives, e.g. "data"
+	ScanInterval time.Duration //time between full scans; 0 = only at startup
 }
 
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Addr: ":3000", // default
+		Addr:         ":3000",       // default
+		DataDir:      "data",        // default
+		ScanInterval: 6 * time.Hour, // default
 	}
 
 	mediaDir := getenv("MEDIA_DIR")
@@ -39,5 +44,18 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.Addr = addr
 	}
 	cfg.Dev = getenv("DEV") == "1"
+
+	if dataDir := getenv("DATA_DIR"); dataDir != "" {
+		cfg.DataDir = dataDir
+	}
+
+	if scanInterval := getenv("SCAN_INTERVAL"); scanInterval != "" {
+		d, err := time.ParseDuration(scanInterval)
+		if err != nil {
+			return Config{}, fmt.Errorf("SCAN_INTERVAL %q: %w", scanInterval, err)
+		}
+		cfg.ScanInterval = d
+	}
+
 	return cfg, nil
 }

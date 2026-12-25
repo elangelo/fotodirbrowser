@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoadNeedsMediaDir(t *testing.T) {
 	getenv := func(name string) string { return "" } // a fake: every variable is empty
@@ -50,5 +53,23 @@ func TestLoadDev(t *testing.T) {
 	}
 	if cfg.Dev != false {
 		t.Errorf("Dev = %v, want %v", cfg.Dev, false)
+	}
+}
+
+func TestLoadScanInterval(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{"MEDIA_DIR": dir, "SCAN_INTERVAL": "30m"}
+
+	cfg, err := Load(func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ScanInterval != 30*time.Minute {
+		t.Errorf("ScanInterval = %v, want %v", cfg.ScanInterval, 30*time.Minute)
+	}
+
+	env["SCAN_INTERVAL"] = "soon"
+	if _, err := Load(func(name string) string { return env[name] }); err == nil {
+		t.Error("expected an error for SCAN_INTERVAL=soon")
 	}
 }
