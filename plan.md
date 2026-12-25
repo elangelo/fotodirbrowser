@@ -224,7 +224,7 @@ fsnotify can come later if lazy plus periodic reconciling isn't enough. It's an 
 The whole frontend uses one flat JSON shape for media:
 
 ```json
-{ "id": 812, "kind": "image", "name": "IMG_1234.jpg", "path": "/2020/2020-01-01/IMG_1234.jpg",
+{ "id": 812, "type": "image", "name": "IMG_1234.jpg", "path": "/2020/2020-01-01/IMG_1234.jpg",
   "width": 4000, "height": 3000, "takenAt": 1577870000, "size": 5120345,
   "duration": null, "tags": ["beach"], "hidden": false,
   "thumb": "/api/thumb/812/thumb?v=1577870000", "preview": "/api/thumb/812/preview?v=1577870000" }
