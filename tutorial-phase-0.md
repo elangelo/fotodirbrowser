@@ -1056,7 +1056,7 @@ If it fails on one of the `uses:` lines rather than on your Dockerfile, the acti
 
 ✅ The workflow is green, and a new image appears under the repository's **Packages**.
 
-DONE: 2026-12-25
+> DONE: 2026-12-25
 
 
 ## Step 0.9: Debugging
@@ -1132,3 +1132,5 @@ Can you answer these without looking back?
 6. When does `encoding/json` write `null` and when `[]`?
 
 Next: [Phase 1, the index and the scanner](tutorial-phase-1.md).
+
+> DONE: 2026-12-25
