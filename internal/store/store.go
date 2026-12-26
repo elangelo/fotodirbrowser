@@ -98,3 +98,23 @@ func (s *Store) runMigration(ctx context.Context, name string, n int) error {
 	}
 	return tx.Commit()
 }
+
+// Tx is a write transaction. Get one through WithTx.
+type Tx struct {
+	tx *sql.Tx
+}
+
+// WithTx runs fn inside one transaction. If fn returns an error, nothing it
+// wrote is kept; otherwise everything is committed together.
+func (s *Store) WithTx(ctx context.Context, fn func(*Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := fn(&Tx{tx: tx}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
