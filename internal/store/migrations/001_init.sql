@@ -49,3 +49,5 @@ CREATE VIRTUAL TABLE search USING fts5(
   name, path, tags, camera,
   tokenize = 'unicode61 remove_diacritics 2'
 );
+
+INSERT INTO folders (path, name, mtime) VALUES ('/', '', 0);
