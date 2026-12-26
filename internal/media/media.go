@@ -28,5 +28,13 @@ func Kind(name string) string {
 }
 
 func Probe(ctx context.Context, path string, loc *time.Location) (Info, error) {
+	if Kind(path) == "video" {
+		return probeVideo(ctx, path, loc)
+	}
 	return probeImage(path)
+}
+
+func WallClock(t time.Time, loc *time.Location) time.Time {
+	l := t.In(loc)
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC)
 }
