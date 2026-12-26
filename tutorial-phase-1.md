@@ -643,6 +643,7 @@ type Media struct {
 const mediaPath = `rtrim(f.path, '/') || '/' || m.name`
 
 const mediaColumns = `m.id, m.folder_id, m.name, m.kind, m.size, m.mtime, m.fingerprint,
+	m.width, m.height, m.orientation, m.taken_at, m.duration, m.camera, m.missing_since, ` + mediaPath
 
 func scanMedia(row interface{ Scan(...any) error }) (Media, error) {
 	var m Media
