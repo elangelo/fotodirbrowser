@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -235,5 +236,26 @@ func TestJunkIsIgnored(t *testing.T) {
 	}
 	if _, err := ts.st.FolderByPath(t.Context(), "/@eaDir"); err == nil {
 		t.Error("@eaDir got a folder row")
+	}
+}
+
+func TestManyFilesAreProbedInParallel(t *testing.T) {
+	ts := newTestScanner(t)
+	ts.workers = 8
+	for i := 0; i < 200; i++ {
+		ts.writeFile(t, filepath.Join("big", fmt.Sprintf("%03d.jpg", i)), fmt.Sprint(i))
+	}
+	slow := ts.probe
+	ts.probe = func(ctx context.Context, path string) (media.Info, error) {
+		time.Sleep(10 * time.Millisecond)
+		return slow(ctx, path)
+	}
+
+	start := time.Now()
+	ts.scan(t)
+
+	// One by one this takes 200 × 10 ms = 2 s; 8 at a time about 0.25 s.
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("scan took %v, want well under 2s", took)
 	}
 }

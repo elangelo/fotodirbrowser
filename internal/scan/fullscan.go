@@ -59,3 +59,24 @@ func (s *Scanner) FullScan(ctx context.Context) error {
 		"errors", st.Errors, "took", time.Since(start).Round(time.Millisecond))
 	return nil
 }
+
+func (s *Scanner) Run(ctx context.Context, every time.Duration) {
+	if err := s.FullScan(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("scan failed", "err", err)
+	}
+	if every == 0 {
+		return
+	}
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.FullScan(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("scan failed", "err", err)
+			}
+		}
+	}
+}

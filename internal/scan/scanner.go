@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elangelo/fotodirbrowser/internal/flight"
@@ -152,14 +153,23 @@ func folderIDs(list []store.Folder) []int64 {
 	return ids
 }
 
+// probeAll fills in info for every job that needs probing,
+// at most s.workers at the same time.
 func (s *Scanner) probeAll(ctx context.Context, jobs []job) {
+	sem := make(chan struct{}, s.workers)
+	var wg sync.WaitGroup
 	for i := range jobs {
 		if !jobs[i].needProbe {
 			continue
 		}
-		j := &jobs[i]
-		j.info, j.probeErr = s.probe(ctx, filepath.Join(s.mediaDir, rel(j.path)))
+		wg.Go(func() {
+			sem <- struct{}{}        // take a slot; waits while all slots are taken
+			defer func() { <-sem }() // give the slot back
+			j := &jobs[i]            // each goroutine writes only its own job: no race
+			j.info, j.probeErr = s.probe(ctx, filepath.Join(s.mediaDir, rel(j.path)))
+		})
 	}
+	wg.Wait()
 }
 
 // ReconcileFolder brings one folder (not its subfolders) in line with the disk.

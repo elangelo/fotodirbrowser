@@ -3,8 +3,10 @@ package main
 // Import statements (like C# using)
 import (
 	"context"
+	"flag"
 	"fmt" // Formatted I/O (like Console.WriteLine)
 	"io/fs"
+	"net"
 	"net/http" // HTTP server/client
 	"os"       // OS operations
 	"os/signal"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/elangelo/fotodirbrowser/internal/api"    // Import our API package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
+	"github.com/elangelo/fotodirbrowser/internal/scan"
 	"github.com/elangelo/fotodirbrowser/internal/store"
 	"github.com/elangelo/fotodirbrowser/web"
 )
@@ -31,6 +34,51 @@ func run() error {
 		return err
 	}
 
+	// Cancelled on Ctrl-C or `docker stop`; every long-running part listens to it.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "fotodirbrowser.db"))
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	defer st.Close()
+
+	sc, err := scan.New(cfg.MediaDir, st)
+	if err != nil {
+		return err
+	}
+	defer sc.Close()
+
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	switch command {
+	case "serve":
+		return serve(ctx, cfg, sc)
+	case "scan":
+		return scanCommand(ctx, sc, os.Args[2:])
+	default:
+		return fmt.Errorf("unknown command %q; use serve or scan", command)
+	}
+}
+
+// scanCommand handles `fotodirbrowser scan [--path /2020] [--reextract]`.
+func scanCommand(ctx context.Context, sc *scan.Scanner, args []string) error {
+	flags := flag.NewFlagSet("scan", flag.ExitOnError)
+	path := flags.String("path", "", "only scan this folder and what's below it, e.g. /2020")
+	reextract := flags.Bool("reextract", false, "read the metadata of every file again")
+	flags.Parse(args)
+
+	sc.Reextract = *reextract
+	if *path != "" {
+		return sc.ScanTree(ctx, *path)
+	}
+	return sc.FullScan(ctx)
+}
+
+func serve(ctx context.Context, cfg config.Config, sc *scan.Scanner) error {
 	st, err := store.Open(context.Background(), filepath.Join(cfg.DataDir, "fotodirbrowser.db"))
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
@@ -45,17 +93,21 @@ func run() error {
 		static = os.DirFS("web")
 	}
 
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sc.Run(ctx, cfg.ScanInterval)
+	}()
+
 	// Create router (like ASP.NET routing)
-	router := setupRouter(cfg.MediaDir, static)
+	router := setupRouter(cfg.MediaDir, static, sc)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errc := make(chan error, 1)
 	go func() {
@@ -74,17 +126,20 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("server shutdown failed: %w", err)
 	}
+	<-done // wait for scanner to finish
 	return nil
 }
 
 // setupRouter creates and configures the HTTP router
 // This is like Startup.cs ConfigureServices in ASP.NET
-func setupRouter(mediaDir string, static fs.FS) http.Handler {
+func setupRouter(mediaDir string, static fs.FS, sc *scan.Scanner) http.Handler {
 
 	mux := http.NewServeMux()
 
 	// Define routes (like app.MapGet in ASP.NET)
 	mux.HandleFunc("GET /health", healthCheckHandler)
+	mux.HandleFunc("GET /api/status", api.StatusHandler(sc))
+	mux.HandleFunc("GET /api/events", api.EventsHandler(sc))
 
 	// NEW: Register the directory API handler
 	dirHandler := api.NewDirectoryHandler(mediaDir)
