@@ -105,7 +105,7 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, sc *scan.Sca
 	}()
 
 	// Create router (like ASP.NET routing)
-	router := setupRouter(cfg.MediaDir, static, sc, a)
+	router := setupRouter(static, sc, a)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -137,27 +137,16 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, sc *scan.Sca
 
 // setupRouter creates and configures the HTTP router
 // This is like Startup.cs ConfigureServices in ASP.NET
-func setupRouter(mediaDir string, static fs.FS, sc *scan.Scanner, a *api.API) http.Handler {
+func setupRouter(static fs.FS, sc *scan.Scanner, a *api.API) http.Handler {
 	mux := http.NewServeMux()
 	a.Routes(mux)
 
-	// Define routes (like app.MapGet in ASP.NET)
 	mux.HandleFunc("GET /health", healthCheckHandler)
+
 	mux.HandleFunc("GET /api/status", api.StatusHandler(sc))
 	mux.HandleFunc("GET /api/events", api.EventsHandler(sc))
 
-	// NEW: Register the directory API handler
-	dirHandler := api.NewDirectoryHandler(mediaDir)
-	mux.Handle("GET /api/directory", dirHandler)
-
-	mediaFileServer := http.FileServer(http.Dir(mediaDir))
-	mux.Handle("GET /api/media/{path...}", http.StripPrefix("/api/media", mediaFileServer))
-
 	mux.Handle("GET /", http.FileServerFS(static))
-
-	mux.HandleFunc("GET /api/breadcrumb", dirHandler.ServeBreadcrumb)
-
-	// Return configured router
 	return logRequests(recoverPanics(mux))
 }
 

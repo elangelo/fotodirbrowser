@@ -1,5 +1,4 @@
 // Modal/Lightbox manager for media viewing
-import { API } from './api.js';
 
 export class ModalManager {
     constructor() {
@@ -10,22 +9,21 @@ export class ModalManager {
         this.modalPrev = document.getElementById('modal-prev');
         this.modalNext = document.getElementById('modal-next');
         this.modalThumbnails = document.getElementById('modal-thumbnails');
-        
-        this.api = new API();
+
         this.currentMedia = [];
         this.currentIndex = 0;
         this.isOpen = false;
-        
+
         this.onNavigate = null;
         this.onClose = null;
-        
+
         this.init();
     }
 
     init() {
         // Close modal events
         this.modalClose.addEventListener('click', () => this.close());
-        
+
         // Click outside to close
         this.modal.addEventListener('click', (e) => {
             if (e.target === this.modal) {
@@ -72,7 +70,7 @@ export class ModalManager {
     open(mediaArray, startIndex = 0) {
         this.currentMedia = mediaArray.filter(item => item.type !== 'folder');
         this.currentIndex = Math.max(0, Math.min(startIndex, this.currentMedia.length - 1));
-        
+
         if (this.currentMedia.length === 0) return;
 
         this.isOpen = true;
@@ -94,11 +92,16 @@ export class ModalManager {
         this.isOpen = false;
         this.modal.classList.remove('show');
         document.body.style.overflow = '';
-        
+
         // Clean up media
         this.modalMedia.innerHTML = '';
         this.modalThumbnails.innerHTML = '';
-        
+
+        // The URL no longer points at a photo
+        const url = new URL(window.location);
+        url.searchParams.delete('media');
+        history.replaceState(history.state, '', url);
+
         if (this.onClose) {
             this.onClose();
         }
@@ -111,7 +114,7 @@ export class ModalManager {
     navigate(direction) {
         if (!this.isOpen || this.currentMedia.length === 0) return;
 
-        const newIndex = direction === 'next' 
+        const newIndex = direction === 'next'
             ? (this.currentIndex + 1) % this.currentMedia.length
             : (this.currentIndex - 1 + this.currentMedia.length) % this.currentMedia.length;
 
@@ -133,7 +136,13 @@ export class ModalManager {
         if (index < 0 || index >= this.currentMedia.length) return;
 
         const media = this.currentMedia[index];
-        const mediaURL = this.api.getMediaURL(media.relativePath);
+        // Videos play the original; photos show the preview (at most 2048 px)
+        const mediaURL = media.type === 'video' ? `/api/file/${media.id}` : media.preview;
+
+        // Keep the URL pointing at this photo, so it can be bookmarked or shared
+        const url = new URL(window.location);
+        url.searchParams.set('media', media.name);
+        history.replaceState(history.state, '', url);
 
         // Show loading state
         this.modalMedia.innerHTML = `
@@ -192,12 +201,10 @@ export class ModalManager {
             thumbnail.className = 'modal-thumbnail';
             thumbnail.dataset.index = index;
 
-            const thumbnailURL = this.api.getMediaURL(media.relativePath, '100');
-            
             if (media.type === 'video') {
                 thumbnail.innerHTML = `
                     <video muted preload="none">
-                        <source src="${thumbnailURL}" type="video/mp4" />
+                        <source src="${media.thumb}" type="video/mp4" />
                     </video>
                     <div class="video-indicator">
                         <svg viewBox="0 0 24 24" fill="currentColor">
@@ -207,7 +214,7 @@ export class ModalManager {
                 `;
             } else {
                 thumbnail.innerHTML = `
-                    <img src="${thumbnailURL}" alt="${media.name}" loading="lazy" />
+                    <img src="${media.thumb}" alt="${media.name}" loading="lazy" />
                 `;
             }
 
@@ -260,10 +267,10 @@ export class ModalManager {
 
         const info = document.createElement('div');
         info.className = 'modal-info';
-        
-        const fileSize = this.formatFileSize(media.stats?.size || 0);
-        const creationDate = media.stats?.creationTime 
-            ? new Date(media.stats.creationTime).toLocaleDateString()
+
+        const fileSize = this.formatFileSize(media.size || 0);
+        const creationDate = media.takenAt
+            ? new Date(media.takenAt * 1000).toLocaleDateString(undefined, { timeZone: 'UTC' })
             : 'Unknown';
 
         info.innerHTML = `
@@ -271,7 +278,7 @@ export class ModalManager {
             <p><strong>Type:</strong> ${media.type.toUpperCase()}</p>
             <p><strong>Size:</strong> ${fileSize}</p>
             <p><strong>Created:</strong> ${creationDate}</p>
-            <p><strong>Path:</strong> ${this.escapeHtml(media.relativePath)}</p>
+            <p><strong>Path:</strong> ${this.escapeHtml(media.path)}</p>
         `;
 
         this.modalMedia.appendChild(info);
@@ -313,9 +320,9 @@ export class ModalManager {
         const hint = document.createElement('div');
         hint.className = 'keyboard-hint';
         hint.textContent = 'Use arrow keys to navigate • ESC to close • Space to play/pause';
-        
+
         this.modal.appendChild(hint);
-        
+
         setTimeout(() => {
             hint.classList.add('show');
         }, 1000);

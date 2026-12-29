@@ -1,5 +1,4 @@
 // Side panel manager for file actions and information
-import { API } from './api.js';
 
 export class SidePanelManager {
     constructor() {
@@ -10,15 +9,14 @@ export class SidePanelManager {
         this.actionDelete = document.getElementById('action-delete');
         this.actionInfo = document.getElementById('action-info');
         this.fileInfo = document.getElementById('file-info');
-        
-        this.api = new API();
+
         this.currentItem = null;
         this.isOpen = false;
-        
+
         this.onDownload = null;
         this.onDelete = null;
         this.onInfo = null;
-        
+
         this.init();
     }
 
@@ -63,14 +61,14 @@ export class SidePanelManager {
     open(item) {
         this.currentItem = item;
         this.isOpen = true;
-        
+
         this.sidePanelTitle.textContent = item.name;
         this.sidePanel.classList.add('open');
-        
+
         // Show file preview and basic info
         this.renderFilePreview(item);
         this.renderBasicInfo(item);
-        
+
         // Show backdrop on mobile
         this.showBackdrop();
     }
@@ -107,21 +105,10 @@ export class SidePanelManager {
 
         const preview = document.createElement('div');
         preview.className = 'file-preview-container';
-        
-        const thumbnailURL = this.api.getMediaURL(item.relativePath, '200');
-        
-        if (item.type === 'video') {
-            preview.innerHTML = `
-                <video class="file-preview" muted preload="none">
-                    <source src="${thumbnailURL}" type="video/mp4" />
-                </video>
-            `;
-        } else {
-            preview.innerHTML = `
-                <img class="file-preview" src="${thumbnailURL}" alt="${item.name}" loading="lazy" />
-            `;
-        }
-        
+        preview.innerHTML = `
+         <img class="file-preview" src="${item.thumb}" alt="${item.name}" loading="lazy" />
+     `;
+
         this.fileInfo.insertBefore(preview, this.fileInfo.firstChild);
     }
 
@@ -168,7 +155,7 @@ export class SidePanelManager {
     async showFileInfo(item) {
         try {
             this.showMessage('Loading detailed information...', 'info');
-            
+
             // For now, show basic info (extended info would come from API)
             const detailedInfo = document.createElement('div');
             detailedInfo.innerHTML = `
@@ -182,7 +169,7 @@ export class SidePanelManager {
 
             this.fileInfo.appendChild(detailedInfo);
             this.clearMessages();
-            
+
         } catch (error) {
             console.error('Failed to load detailed info:', error);
             this.showError('Failed to load detailed information');
@@ -195,9 +182,9 @@ export class SidePanelManager {
      * @returns {string} File size HTML
      */
     renderFileSize(item) {
-        if (!item.stats || !item.stats.size) return '';
-        
-        const size = this.formatFileSize(item.stats.size);
+        if (!item.stats || !item.size) return '';
+
+        const size = this.formatFileSize(item.size);
         return `
             <div class="info-item">
                 <span class="info-label">Size:</span>
@@ -212,14 +199,16 @@ export class SidePanelManager {
      * @returns {string} Creation date HTML
      */
     renderCreationDate(item) {
-        if (!item.stats || !item.stats.creationTime) return '';
-        
-        const date = new Date(item.stats.creationTime);
-        const formatted = date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
-        
+        if (!item.stats || !item.takeAt) return '';
+
+        // takenAt is wall-clock time in seconds: show it as UTC so the browser doesn't shift it
+        const date = new Date(item.takenAt * 1000);
+        const formatted = date.toLocaleDateString(undefined, { timeZone: 'UTC' }) + ' ' +
+            date.toLocaleTimeString(undefined, { timeZone: 'UTC' });
+
         return `
             <div class="info-item">
-                <span class="info-label">Created:</span>
+                <span class="info-label">Taken:</span>
                 <span class="info-value">${formatted}</span>
             </div>
         `;
@@ -234,7 +223,7 @@ export class SidePanelManager {
         return `
             <div class="info-item">
                 <span class="info-label">Path:</span>
-                <span class="info-value">${this.escapeHtml(item.relativePath)}</span>
+                <span class="info-value">${this.escapeHtml(item.path)}</span>
             </div>
         `;
     }
@@ -247,7 +236,7 @@ export class SidePanelManager {
     renderTechnicalInfo(item) {
         // This would be populated from actual metadata
         const info = [];
-        
+
         if (item.type === 'image') {
             info.push('<div class="info-item"><span class="info-label">Format:</span><span class="info-value">JPEG</span></div>');
             info.push('<div class="info-item"><span class="info-label">Color Space:</span><span class="info-value">sRGB</span></div>');
@@ -255,7 +244,7 @@ export class SidePanelManager {
             info.push('<div class="info-item"><span class="info-label">Codec:</span><span class="info-value">H.264</span></div>');
             info.push('<div class="info-item"><span class="info-label">Container:</span><span class="info-value">MP4</span></div>');
         }
-        
+
         return info.join('');
     }
 
@@ -265,8 +254,8 @@ export class SidePanelManager {
      * @returns {string} Location info HTML
      */
     renderLocationInfo(item) {
-        const directory = item.relativePath.substring(0, item.relativePath.lastIndexOf('/')) || '/';
-        
+        const directory = item.path.substring(0, item.path.lastIndexOf('/')) || '/';
+
         return `
             <div class="info-item">
                 <span class="info-label">Directory:</span>
@@ -281,16 +270,12 @@ export class SidePanelManager {
      * @returns {string} Access info HTML
      */
     renderAccessInfo(item) {
-        const modifiedDate = item.stats?.modificationTime 
-            ? new Date(item.stats.modificationTime).toLocaleDateString()
-            : 'Unknown';
-            
         return `
-            <div class="info-item">
-                <span class="info-label">Modified:</span>
-                <span class="info-value">${modifiedDate}</span>
-            </div>
-        `;
+         <div class="info-item">
+             <span class="info-label">Dimensions:</span>
+             <span class="info-value">${item.width} × ${item.height}</span>
+         </div>
+     `;
     }
 
     /**
@@ -316,13 +301,13 @@ export class SidePanelManager {
      */
     showMessage(message, type = 'info') {
         this.clearMessages();
-        
+
         const messageDiv = document.createElement('div');
         messageDiv.className = `action-progress ${type}`;
         messageDiv.innerHTML = `<p class="progress-text">${this.escapeHtml(message)}</p>`;
-        
+
         this.fileInfo.appendChild(messageDiv);
-        
+
         // Auto-hide success/info messages
         if (type !== 'error') {
             setTimeout(() => {
@@ -347,7 +332,7 @@ export class SidePanelManager {
         this.backdrop = document.createElement('div');
         this.backdrop.className = 'side-panel-backdrop';
         document.body.appendChild(this.backdrop);
-        
+
         this.backdrop.addEventListener('click', () => this.close());
     }
 
@@ -404,7 +389,7 @@ export class SidePanelManager {
      * @param {Object} updatedItem - Updated item data
      */
     updateItem(updatedItem) {
-        if (this.currentItem && this.currentItem.relativePath === updatedItem.relativePath) {
+        if (this.currentItem.id == updatedItem.id) {
             this.currentItem = updatedItem;
             this.renderBasicInfo(updatedItem);
         }

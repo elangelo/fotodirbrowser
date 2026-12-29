@@ -1,13 +1,11 @@
 // Gallery renderer module for displaying media items
-import { API } from './api.js';
 
 export class GalleryRenderer {
     constructor() {
-        this.api = new API();
         this.gallery = document.getElementById('gallery');
         this.onItemClick = null;
         this.onItemRightClick = null;
-        
+
         this.init();
     }
 
@@ -65,7 +63,7 @@ export class GalleryRenderer {
         element.className = 'thumb';
         element.dataset.index = index;
         element.dataset.type = item.type;
-        element.dataset.path = item.relativePath;
+        element.dataset.path = item.path;
 
         // Store dimensions from API for layout calculations
         if (item.width && item.height) {
@@ -110,7 +108,7 @@ export class GalleryRenderer {
      * @returns {string} Folder HTML
      */
     createFolderHTML(folder) {
-        const tagsHTML = folder.tags && folder.tags.length > 0 
+        const tagsHTML = folder.tags && folder.tags.length > 0
             ? `<div class="tagcloud">
                 ${folder.tags.map(tag => `<div class="thumbtag">${this.escapeHtml(tag)}</div>`).join('')}
                </div>`
@@ -135,9 +133,8 @@ export class GalleryRenderer {
      * @returns {string} Media HTML
      */
     createMediaHTML(media) {
-        const mediaURL = this.api.getMediaURL(media.relativePath, '300');
         const isVideo = media.type === 'video';
-        
+
         const videoOverlay = isVideo ? `
             <div class="video-overlay">
                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -146,11 +143,8 @@ export class GalleryRenderer {
             </div>
         ` : '';
 
-        const mediaElement = isVideo 
-            ? `<video preload="metadata" muted>
-                 <source src="${mediaURL}" type="video/mp4" />
-               </video>`
-            : `<img src="${mediaURL}" alt="${this.escapeHtml(media.name)}" loading="lazy" />`;
+        const mediaElement = `<img src="${media.thumb}" alt="${this.escapeHtml(media.name)}"
+         width="${media.width}" height="${media.height}" loading="lazy" />`;
 
         return `
             <div class="media-container">
@@ -171,7 +165,7 @@ export class GalleryRenderer {
     calculateSizeClass(item) {
         // Simple size calculation based on file size and creation time
         // This creates a varied mosaic layout
-        const hash = this.simpleHash(item.name + item.relativePath);
+        const hash = this.simpleHash(item.name + item.path);
         const size = hash % 100;
 
         if (size < 25) return 'size-small';
@@ -212,7 +206,7 @@ export class GalleryRenderer {
      */
     setLayout(layoutType = 'grid') {
         this.gallery.className = 'gallery-container';
-        
+
         switch (layoutType) {
             case 'masonry':
                 this.gallery.classList.add('gallery-masonry');
@@ -271,9 +265,9 @@ export class GalleryRenderer {
         items.forEach(item => {
             const name = item.querySelector('.thumblabel').textContent.toLowerCase();
             const tags = Array.from(item.querySelectorAll('.thumbtag')).map(tag => tag.textContent.toLowerCase());
-            
+
             const matches = name.includes(lowerQuery) || tags.some(tag => tag.includes(lowerQuery));
-            
+
             if (matches) {
                 item.style.display = '';
             } else {

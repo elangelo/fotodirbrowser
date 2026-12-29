@@ -127,13 +127,6 @@ class PhotoBrowserApp {
 
             this.breadcrumbManager.update(data.breadcrumbs, { previous: data.prev, next: data.next });
 
-            // Update current data
-            this.currentMedia = directoryData.media || [];
-            this.currentDirectories = directoryData.folders || [];
-
-            // Update UI components
-            this.breadcrumbManager.update(breadcrumbData.breadcrumbs, breadcrumbData.navigation);
-
             // Combine media and directories for gallery
             const allItems = [...this.currentDirectories, ...this.currentMedia];
             this.galleryRenderer.render(allItems);
