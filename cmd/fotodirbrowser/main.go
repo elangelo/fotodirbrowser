@@ -18,6 +18,7 @@ import (
 	"github.com/elangelo/fotodirbrowser/internal/config" // Import our config package (adjust module name as needed)
 	"github.com/elangelo/fotodirbrowser/internal/scan"
 	"github.com/elangelo/fotodirbrowser/internal/store"
+	"github.com/elangelo/fotodirbrowser/internal/thumbs"
 	"github.com/elangelo/fotodirbrowser/web"
 )
 
@@ -92,8 +93,10 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, sc *scan.Sca
 		return err
 	}
 	defer root.Close()
-
-	a := api.New(st, sc, root, cfg.MediaDir)
+	th := thumbs.New(filepath.Join(cfg.DataDir, "thumbs"), cfg.ThumbWorkers)
+	sc.Warmer = th // new and changed files get a thumbnail in the background
+	go th.RunWarmer(ctx)
+	a := api.New(st, sc, th, root, cfg.MediaDir)
 
 	done := make(chan struct{})
 	go func() {

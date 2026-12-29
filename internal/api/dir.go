@@ -1,7 +1,13 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
+	"path"
+	"slices"
+	"strings"
 
 	"github.com/elangelo/fotodirbrowser/internal/store"
 )
@@ -58,4 +64,80 @@ func toMediaJSON(m store.Media) mediaJSON {
 		j.Preview = fmt.Sprintf("/api/thumb/%d/preview?v=%d", m.ID, m.MTime)
 	}
 	return j
+}
+
+// dir handles GET /api/dir?path=/2020/2020-01-01&sort=taken|name
+func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
+	p := r.URL.Query().Get("path")
+	if p == "" {
+		p = "/"
+	}
+	if !strings.HasPrefix(p, "/") {
+		return badRequest("path must start with /")
+	}
+	p = path.Clean(p) // "/2020/../etc" becomes "/etc": then it's simply not in the database
+
+	var byName bool
+	switch r.URL.Query().Get("sort") {
+	case "", "taken":
+	case "name":
+		byName = true
+	default:
+		return badRequest("sort must be taken or name")
+	}
+
+	// Pick up changes on disk first. If that fails, still show what we have.
+	if err := a.scanner.EnsureFresh(r.Context(), p); err != nil && !errors.Is(err, store.ErrNotFound) {
+		slog.Warn("refresh folder", "path", p, "err", err)
+	}
+
+	folder, err := a.store.FolderByPath(r.Context(), p)
+	if err != nil {
+		return err
+	}
+	if folder.MissingSince != nil {
+		return fmt.Errorf("folder %q is gone: %w", p, store.ErrNotFound)
+	}
+
+	resp := dirResponse{
+		Path:        p,
+		Name:        folder.Name,
+		Breadcrumbs: breadcrumbs(p),
+		Tags:        []string{},
+		Folders:     []folderJSON{},
+		Media:       []mediaJSON{},
+	}
+
+	if folder.ParentID != nil {
+		siblings, err := a.store.VisibleChildFolders(r.Context(), *folder.ParentID)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(siblings, func(f store.Folder) bool { return f.ID == folder.ID })
+		if i > 0 {
+			resp.Prev = siblings[i-1].Path
+		}
+		if i >= 0 && i < len(siblings)-1 {
+			resp.Next = siblings[i+1].Path
+		}
+	}
+
+	children, err := a.store.VisibleChildFolders(r.Context(), folder.ID)
+	if err != nil {
+		return err
+	}
+	for _, c := range children {
+		resp.Folders = append(resp.Folders, folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: []string{}})
+	}
+
+	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName)
+	if err != nil {
+		return err
+	}
+	for _, m := range list {
+		resp.Media = append(resp.Media, toMediaJSON(m))
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+	return nil
 }

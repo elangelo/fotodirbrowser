@@ -19,6 +19,10 @@ import (
 	"github.com/elangelo/fotodirbrowser/internal/store"
 )
 
+type Warmer interface {
+	Warm(relPath, absPath, kind string, size, mtime int64)
+}
+
 // ProbeFunc reads one file's metadata. Tests replace it with a fake.
 type ProbeFunc func(ctx context.Context, path string) (media.Info, error)
 
@@ -33,6 +37,7 @@ type Scanner struct {
 
 	Reextract bool   // probe every file, even unchanged ones
 	Status    Status // live progress counters
+	Warmer    Warmer //optional: told about new and changed files
 }
 
 // New creates a Scanner for mediaDir. Call Close when done.
@@ -315,7 +320,7 @@ func (s *Scanner) reconcile(ctx context.Context, p string) error {
 	s.probeAll(ctx, jobs)
 
 	// All slow work is done. Now write everything in one short transaction.
-	return s.store.WithTx(ctx, func(tx *store.Tx) error {
+	err = s.store.WithTx(ctx, func(tx *store.Tx) error {
 		for _, j := range jobs {
 			if err := s.write(ctx, tx, folder.ID, j); err != nil {
 				return err
@@ -348,6 +353,17 @@ func (s *Scanner) reconcile(ctx context.Context, p string) error {
 		// Last: only now does this folder count as up to date.
 		return tx.SetFolderMTime(ctx, folder.ID, dirInfo.ModTime().Unix())
 	})
+	if err != nil {
+		return err
+	}
+	if s.Warmer != nil {
+		for _, j := range jobs {
+			if j.needProbe {
+				s.Warmer.Warm(j.path, filepath.Join(s.mediaDir, rel(j.path)), media.Kind(j.name), j.size, j.mtime)
+			}
+		}
+	}
+	return nil
 }
 
 // EnsureFresh reconciles folder p only if its directory changed on disk since

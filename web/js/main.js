@@ -18,11 +18,11 @@ class PhotoBrowserApp {
         this.mosaicLayout = new JustifiedLayout();
         this.keyboardHandler = new KeyboardHandler();
         this.loadingManager = new LoadingManager();
-        
+
         this.currentPath = '/';
         this.currentMedia = [];
         this.currentDirectories = [];
-        
+
         this.init();
     }
 
@@ -31,10 +31,15 @@ class PhotoBrowserApp {
             // Initialize all components
             this.setupEventListeners();
             this.keyboardHandler.init(this);
-            
-            // Load initial directory
-            await this.loadDirectory(this.currentPath);
-            
+
+            // Load the folder in the URL (?path=…), and open the photo in ?media=… if any
+            const params = new URLSearchParams(window.location.search);
+            await this.loadDirectory(params.get('path') || '/', false);
+            const index = this.currentMedia.findIndex(m => m.name === params.get('media'));
+            if (index >= 0) {
+                this.modalManager.open(this.currentMedia, index);
+            }
+
             console.log('Photo Browser App initialized successfully');
         } catch (error) {
             console.error('Failed to initialize app:', error);
@@ -51,9 +56,9 @@ class PhotoBrowserApp {
         // Gallery item clicks
         this.galleryRenderer.onItemClick = (item, index) => {
             if (item.type === 'folder') {
-                this.loadDirectory(item.relativePath);
+                this.loadDirectory(item.path);
             } else {
-                this.modalManager.open(this.currentMedia, index);
+                this.modalManager.open(this.currentMedia, index - this.currentDirectories.length);
             }
         };
 
@@ -102,34 +107,37 @@ class PhotoBrowserApp {
     async loadDirectory(path, pushState = true) {
         try {
             this.loadingManager.show();
-            
+
             // Update current path
             this.currentPath = path;
-            
+
             // Update browser history
             if (pushState) {
                 const url = new URL(window.location);
                 url.searchParams.set('path', path);
+                url.searchParams.delete('media');
                 history.pushState({ path }, '', url);
             }
 
-            // Load directory data and breadcrumb in parallel
-            const [directoryData, breadcrumbData] = await Promise.all([
-                this.api.getDirectory(path),
-                this.api.getBreadcrumb(path)
-            ]);
+            // One request: folder, breadcrumbs, previous/next, subfolders and media
+            const data = await this.api.getDir(path);
+
+            this.currentMedia = data.media;
+            this.currentDirectories = data.folders;
+
+            this.breadcrumbManager.update(data.breadcrumbs, { previous: data.prev, next: data.next });
 
             // Update current data
             this.currentMedia = directoryData.media || [];
             this.currentDirectories = directoryData.folders || [];
-            
+
             // Update UI components
             this.breadcrumbManager.update(breadcrumbData.breadcrumbs, breadcrumbData.navigation);
-            
+
             // Combine media and directories for gallery
             const allItems = [...this.currentDirectories, ...this.currentMedia];
             this.galleryRenderer.render(allItems);
-            
+
             // Apply mosaic layout
             setTimeout(() => {
                 this.mosaicLayout.apply();
@@ -146,25 +154,16 @@ class PhotoBrowserApp {
     async downloadFile(item) {
         try {
             this.loadingManager.show(`Downloading ${item.name}...`);
-            
-            const response = await fetch(`/api/media/${item.relativePath}`);
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            
+
+            // A plain link: the browser streams the file to disk, even a 2 GB video.
             const a = document.createElement('a');
-            a.href = url;
-            a.download = item.name;
+            a.href = `/api/file/${item.id}?download=1`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-            
+
             this.sidePanelManager.showSuccess('File downloaded successfully');
-            
+
         } catch (error) {
             console.error('Download failed:', error);
             this.sidePanelManager.showError('Download failed');
@@ -180,29 +179,29 @@ class PhotoBrowserApp {
 
         try {
             this.loadingManager.show(`Deleting ${item.name}...`);
-            
-            const response = await fetch(`/api/media/${item.relativePath}`, {
+
+            const response = await fetch(`/api/media/${item.id}`, {
                 method: 'DELETE'
             });
-            
+
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
-            
+
             // Remove item from current media array
-            const index = this.currentMedia.findIndex(media => media.relativePath === item.relativePath);
+            const index = this.currentMedia.findIndex(media => media.id === item.id);
             if (index > -1) {
                 this.currentMedia.splice(index, 1);
-                
+
                 // Re-render gallery
                 const allItems = [...this.currentDirectories, ...this.currentMedia];
                 this.galleryRenderer.render(allItems);
                 this.mosaicLayout.apply();
             }
-            
+
             this.sidePanelManager.showSuccess('File deleted successfully');
             this.sidePanelManager.close();
-            
+
         } catch (error) {
             console.error('Delete failed:', error);
             this.sidePanelManager.showError('Delete failed');
@@ -252,17 +251,8 @@ class PhotoBrowserApp {
 
 // Initialize app when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-    // Get initial path from URL
-    const urlParams = new URLSearchParams(window.location.search);
-    const initialPath = urlParams.get('path') || '/';
-    
-    // Create and start the app
+    // Create and start the app; init() reads ?path= and ?media= itself
     window.photoBrowserApp = new PhotoBrowserApp();
-    
-    // Set initial path if different from default
-    if (initialPath !== '/') {
-        window.photoBrowserApp.loadDirectory(initialPath);
-    }
 });
 
 export { PhotoBrowserApp };

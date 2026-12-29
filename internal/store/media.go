@@ -150,3 +150,15 @@ func (s *Store) VisibleMedia(ctx context.Context, folderID int64, byName bool) (
 	return s.queryMedia(ctx,
 		`m.folder_id = ? AND m.missing_since IS NULL AND m.hidden = 0 ORDER BY `+order, folderID)
 }
+
+// MediaByID finds one visible media row by its id.
+func (s *Store) MediaByID(ctx context.Context, id int64) (Media, error) {
+	list, err := s.queryMedia(ctx, `m.id = ? AND m.missing_since IS NULL AND m.hidden = 0`, id)
+	if err != nil {
+		return Media{}, err
+	}
+	if len(list) == 0 {
+		return Media{}, fmt.Errorf("media %d: %w", id, ErrNotFound)
+	}
+	return list[0], nil
+}

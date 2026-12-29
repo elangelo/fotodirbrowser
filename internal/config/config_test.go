@@ -73,3 +73,22 @@ func TestLoadScanInterval(t *testing.T) {
 		t.Error("expected an error for SCAN_INTERVAL=soon")
 	}
 }
+
+func TestLoadThumbWorkers(t *testing.T) {
+	env := map[string]string{"MEDIA_DIR": t.TempDir(), "THUMB_WORKERS": "3"}
+
+	cfg, err := Load(func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ThumbWorkers != 3 {
+		t.Errorf("ThumbWorkers = %d, want 3", cfg.ThumbWorkers)
+	}
+
+	for _, bad := range []string{"many", "0"} {
+		env["THUMB_WORKERS"] = bad
+		if _, err := Load(func(name string) string { return env[name] }); err == nil {
+			t.Errorf("expected an error for THUMB_WORKERS=%s", bad)
+		}
+	}
+}

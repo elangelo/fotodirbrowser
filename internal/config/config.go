@@ -5,6 +5,8 @@ import (
 	"fmt" // Formatted I/O (like Console.WriteLine)
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"time"
 )
 
@@ -14,6 +16,7 @@ type Config struct {
 	Dev          bool          // whether to run in development mode
 	DataDir      string        // where the database lives, e.g. "data"
 	ScanInterval time.Duration //time between full scans; 0 = only at startup
+	ThumbWorkers int           // how many thumbnails to make at the same time
 }
 
 func Load(getenv func(string) string) (Config, error) {
@@ -21,6 +24,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Addr:         ":3000",       // default
 		DataDir:      "data",        // default
 		ScanInterval: 6 * time.Hour, // default
+		ThumbWorkers: runtime.NumCPU(),
 	}
 
 	mediaDir := getenv("MEDIA_DIR")
@@ -55,6 +59,14 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("SCAN_INTERVAL %q: %w", scanInterval, err)
 		}
 		cfg.ScanInterval = d
+	}
+
+	if workers := getenv("THUMB_WORKERS"); workers != "" {
+		n, err := strconv.Atoi(workers)
+		if err != nil || n < 1 {
+			return Config{}, fmt.Errorf("THUMB_WORKERS must be a number of at least 1, got %q", workers)
+		}
+		cfg.ThumbWorkers = n
 	}
 
 	return cfg, nil

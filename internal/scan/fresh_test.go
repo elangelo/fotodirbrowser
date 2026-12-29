@@ -35,3 +35,28 @@ func TestEnsureFreshOnlyWhenChanged(t *testing.T) {
 		t.Fatal("b.jpg not found after EnsureFresh")
 	}
 }
+
+// fakeWarmer remembers which files it was told about.
+type fakeWarmer struct{ paths []string }
+
+func (f *fakeWarmer) Warm(relPath, absPath, kind string, size, mtime int64) {
+	f.paths = append(f.paths, relPath)
+}
+
+func TestWarmerHearsAboutNewFiles(t *testing.T) {
+	ts := newTestScanner(t)
+	w := &fakeWarmer{}
+	ts.Warmer = w
+	ts.writeFile(t, "2020/a.jpg", "a")
+	ts.writeFile(t, "2020/b.mp4", "b")
+
+	ts.scan(t)
+	if len(w.paths) != 2 {
+		t.Fatalf("warmed %v, want 2 files", w.paths)
+	}
+
+	ts.scan(t) // nothing changed: nothing to warm
+	if len(w.paths) != 2 {
+		t.Fatalf("second scan warmed %v", w.paths[2:])
+	}
+}
