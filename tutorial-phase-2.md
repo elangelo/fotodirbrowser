@@ -1682,6 +1682,17 @@ export class API {
             this.breadcrumbManager.update(data.breadcrumbs, { previous: data.prev, next: data.next });
    ```
    `breadcrumbManager.update` still wants `{previous, next}`, so the object is built in place.
+
+   Make sure the old lines are gone: the `Promise.all([…])` with `getDirectory` and `getBreadcrumb`, *and* this block below it, which used their results:
+   ```js
+            // Update current data
+            this.currentMedia = directoryData.media || [];
+            this.currentDirectories = directoryData.folders || [];
+
+            // Update UI components
+            this.breadcrumbManager.update(breadcrumbData.breadcrumbs, breadcrumbData.navigation);
+   ```
+   If any of it is left, the page shows "Error: Failed to load directory: /", and the browser console (F12) shows `ReferenceError: directoryData is not defined`.
 2. Also in `loadDirectory`, where the URL is updated, add one line after `url.searchParams.set('path', path);`. Opening another folder must forget the photo of the last one:
    ```js
                 url.searchParams.delete('media');
