@@ -349,3 +349,19 @@ func (s *Scanner) reconcile(ctx context.Context, p string) error {
 		return tx.SetFolderMTime(ctx, folder.ID, dirInfo.ModTime().Unix())
 	})
 }
+
+// EnsureFresh reconciles folder p only if its directory changed on disk since
+// the last time. That's cheap enough to do before every page view.
+// shortcut: mtimes are whole seconds, so a change in the same second as the
+// last reconcile waits for the next full scan; store nanoseconds if that bites.
+func (s *Scanner) EnsureFresh(ctx context.Context, p string) error {
+	folder, err := s.store.FolderByPath(ctx, p)
+	if err != nil {
+		return err
+	}
+	info, err := s.root.Stat(rel(p))
+	if err == nil && info.ModTime().Unix() == folder.MTime {
+		return nil // unchanged since the last reconcile
+	}
+	return s.ReconcileFolder(ctx, p) // changed, or gone: let reconcile sort it out
+}

@@ -56,7 +56,7 @@ func run() error {
 	}
 	switch command {
 	case "serve":
-		return serve(ctx, cfg, sc)
+		return serve(ctx, cfg, st, sc)
 	case "scan":
 		return scanCommand(ctx, sc, os.Args[2:])
 	default:
@@ -78,13 +78,7 @@ func scanCommand(ctx context.Context, sc *scan.Scanner, args []string) error {
 	return sc.FullScan(ctx)
 }
 
-func serve(ctx context.Context, cfg config.Config, sc *scan.Scanner) error {
-	st, err := store.Open(context.Background(), filepath.Join(cfg.DataDir, "fotodirbrowser.db"))
-	if err != nil {
-		return fmt.Errorf("failed to open database: %w", err)
-	}
-	defer st.Close()
-
+func serve(ctx context.Context, cfg config.Config, st *store.Store, sc *scan.Scanner) error {
 	fmt.Printf("Starting server on port %s\n", cfg.Addr)
 	fmt.Printf("Media directory: %s\n", cfg.MediaDir)
 
@@ -93,6 +87,14 @@ func serve(ctx context.Context, cfg config.Config, sc *scan.Scanner) error {
 		static = os.DirFS("web")
 	}
 
+	root, err := os.OpenRoot(cfg.MediaDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	a := api.New(st, sc, root, cfg.MediaDir)
+
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -100,7 +102,7 @@ func serve(ctx context.Context, cfg config.Config, sc *scan.Scanner) error {
 	}()
 
 	// Create router (like ASP.NET routing)
-	router := setupRouter(cfg.MediaDir, static, sc)
+	router := setupRouter(cfg.MediaDir, static, sc, a)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -132,9 +134,9 @@ func serve(ctx context.Context, cfg config.Config, sc *scan.Scanner) error {
 
 // setupRouter creates and configures the HTTP router
 // This is like Startup.cs ConfigureServices in ASP.NET
-func setupRouter(mediaDir string, static fs.FS, sc *scan.Scanner) http.Handler {
-
+func setupRouter(mediaDir string, static fs.FS, sc *scan.Scanner, a *api.API) http.Handler {
 	mux := http.NewServeMux()
+	a.Routes(mux)
 
 	// Define routes (like app.MapGet in ASP.NET)
 	mux.HandleFunc("GET /health", healthCheckHandler)

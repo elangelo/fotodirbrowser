@@ -139,3 +139,14 @@ func (t *Tx) DeleteMissing(ctx context.Context, now int64) (int64, error) {
 	_, err = t.tx.ExecContext(ctx, `DELETE FROM folders WHERE missing_since IS NOT NULL`)
 	return removed, err
 }
+
+// VisibleMedia lists the media the web page shows for a folder: on disk and
+// not hidden. byName sorts by file name; otherwise by capture time, then name.
+func (s *Store) VisibleMedia(ctx context.Context, folderID int64, byName bool) ([]Media, error) {
+	order := `m.taken_at, m.name COLLATE NOCASE`
+	if byName {
+		order = `m.name COLLATE NOCASE`
+	}
+	return s.queryMedia(ctx,
+		`m.folder_id = ? AND m.missing_since IS NULL AND m.hidden = 0 ORDER BY `+order, folderID)
+}
