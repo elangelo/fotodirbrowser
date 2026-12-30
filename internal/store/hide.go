@@ -68,3 +68,37 @@ func (t *Tx) UnhideFolders(ctx context.Context, folderID int64) error {
 		folderID = *parentID
 	}
 }
+
+// HideMedia is the web page's "delete": it hides one photo or video, hides
+// folders that end up empty, and logs it. The file on disk is not touched.
+func (s *Store) HideMedia(ctx context.Context, id, now int64) error {
+	m, err := s.MediaByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.WithTx(ctx, func(tx *Tx) error {
+		if err := tx.SetMediaHidden(ctx, id, true); err != nil {
+			return err
+		}
+		if err := tx.LogEvent(ctx, now, "hidden", m.Path); err != nil {
+			return err
+		}
+		return tx.HideEmptyFolders(ctx, m.FolderID)
+	})
+}
+
+func (s *Store) RestoreMedia(ctx context.Context, id, now int64) error {
+	m, err := s.MediaByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.WithTx(ctx, func(tx *Tx) error {
+		if err := tx.SetMediaHidden(ctx, id, false); err != nil {
+			return err
+		}
+		if err := tx.LogEvent(ctx, now, "restored", m.Path); err != nil {
+			return err
+		}
+		return tx.UnhideFolders(ctx, m.FolderID)
+	})
+}
