@@ -167,7 +167,7 @@ export class SidePanelManager {
                     ${this.renderAccessInfo(item)}
                 </div>
             `;
-            this.fileInfo.querySelector('.file-details').remove();
+            this.fileInfo.querySelector('.file-details')?.remove();
             this.fileInfo.appendChild(detailedInfo);
             this.clearMessages();
 
