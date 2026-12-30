@@ -3,7 +3,6 @@ package api
 import (
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -12,9 +11,9 @@ import (
 
 // mediaFromRequest reads {id} from the URL and looks up that media row.
 func (a *API) mediaFromRequest(r *http.Request) (store.Media, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := idFromRequest(r)
 	if err != nil {
-		return store.Media{}, badRequest("id must be a number")
+		return store.Media{}, err
 	}
 	return a.store.MediaByID(r.Context(), id)
 }
