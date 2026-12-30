@@ -141,20 +141,22 @@ func (t *Tx) DeleteMissing(ctx context.Context, now int64) (int64, error) {
 	return removed, err
 }
 
-// VisibleMedia lists the media the web page shows for a folder: on disk and
-// not hidden. byName sorts by file name; otherwise by capture time, then name.
-func (s *Store) VisibleMedia(ctx context.Context, folderID int64, byName bool) ([]Media, error) {
+// VisibleMedia lists the media the web page shows for a folder: the files on
+// disk, and of those only the ones that aren't hidden unless withHidden is true.
+// byName sorts by file name; otherwise by capture time, then name.
+func (s *Store) VisibleMedia(ctx context.Context, folderID int64, byName, withHidden bool) ([]Media, error) {
 	order := `m.taken_at, m.name COLLATE NOCASE`
 	if byName {
 		order = `m.name COLLATE NOCASE`
 	}
 	return s.queryMedia(ctx,
-		`m.folder_id = ? AND m.missing_since IS NULL AND m.hidden = 0 ORDER BY `+order, folderID)
+		`m.folder_id = ? AND m.missing_since IS NULL AND (m.hidden = 0 OR ?) ORDER BY `+order,
+		folderID, withHidden)
 }
 
 // MediaByID finds one visible media row by its id.
 func (s *Store) MediaByID(ctx context.Context, id int64) (Media, error) {
-	list, err := s.queryMedia(ctx, `m.id = ? AND m.missing_since IS NULL AND m.hidden = 0`, id)
+	list, err := s.queryMedia(ctx, `m.id = ? AND m.missing_since IS NULL`, id)
 	if err != nil {
 		return Media{}, err
 	}

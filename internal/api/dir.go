@@ -109,7 +109,7 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	if folder.ParentID != nil {
-		siblings, err := a.store.VisibleChildFolders(r.Context(), *folder.ParentID)
+		siblings, err := a.store.VisibleChildFolders(r.Context(), *folder.ParentID, false)
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	children, err := a.store.VisibleChildFolders(r.Context(), folder.ID)
+	children, err := a.store.VisibleChildFolders(r.Context(), folder.ID, false)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		resp.Folders = append(resp.Folders, folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: []string{}})
 	}
 
-	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName)
+	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName, false)
 	if err != nil {
 		return err
 	}

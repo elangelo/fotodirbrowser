@@ -40,11 +40,12 @@ func (s *Store) ChildFolders(ctx context.Context, parentID int64) ([]Folder, err
 	return s.queryFolders(ctx, `parent_id = ? ORDER BY name`, parentID)
 }
 
-// VisibleChildFolders lists the subfolders the web page shows:
-// on disk and not hidden, sorted by name.
-func (s *Store) VisibleChildFolders(ctx context.Context, parentID int64) ([]Folder, error) {
+// VisibleChildFolders lists the subfolders the web page shows, sorted by name:
+// the ones on disk, and of those only the ones that aren't hidden unless withHidden is true.
+func (s *Store) VisibleChildFolders(ctx context.Context, parentID int64, withHidden bool) ([]Folder, error) {
 	return s.queryFolders(ctx,
-		`parent_id = ? AND missing_since IS NULL AND hidden = 0 ORDER BY name COLLATE NOCASE`, parentID)
+		`parent_id = ? AND missing_since IS NULL AND (hidden = 0 OR ?) ORDER BY name COLLATE NOCASE`,
+		parentID, withHidden)
 }
 
 // queryFolders runs a SELECT on folders with the given WHERE clause and collects the rows.
