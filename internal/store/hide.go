@@ -57,7 +57,7 @@ func (t *Tx) UnhideFolders(ctx context.Context, folderID int64) error {
 	for {
 		var parentID *int64
 		err := t.tx.QueryRowContext(ctx, `
-		   UPDATE folders set hidden = 0 WHERE id = ? RETURNING parentID
+		   UPDATE folders set hidden = 0 WHERE id = ? RETURNING parent_id
 		   `, folderID).Scan(&parentID)
 		if err != nil {
 			return err
