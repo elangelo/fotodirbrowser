@@ -1930,4 +1930,4 @@ Can you answer these without looking back?
 7. Why does the frontend format `takenAt` with `timeZone: 'UTC'`?
 8. What does `ServeContent` do for you that `VideoStream.php` did by hand?
 
-**Where next:** Phase 3 (hide/delete) in [plan.md](plan.md) is small. It's a good first phase to do without a tutorial, using the same patterns: a store method, a handler that returns an error, a route in `Routes`, and a test with `newTestMux`.
+Next: [Phase 3, hide and delete](tutorial-phase-3.md).
