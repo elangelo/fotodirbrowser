@@ -476,7 +476,7 @@ CREATE TABLE import_folders (     -- remote folder etags, to skip unchanged fold
 
 Each phase ends with something that runs. Commit the in-progress width/height/orientation work first: Phase 1 builds on it.
 
-Step-by-step tutorials, for writing the code yourself while learning Go: [Phase 0](tutorial-phase-0.md), [Phase 1](tutorial-phase-1.md), [Phase 2](tutorial-phase-2.md), [Phase 3](tutorial-phase-3.md), [Phase 4](tutorial-phase-4.md).
+Step-by-step tutorials, for writing the code yourself while learning Go: [Phase 0](tutorial-phase-0.md), [Phase 1](tutorial-phase-1.md), [Phase 2](tutorial-phase-2.md), [Phase 3](tutorial-phase-3.md), [Phase 4](tutorial-phase-4.md), [Phase 5](tutorial-phase-5.md).
 
 ### Phase 0: Clean the ground
 - [ ] `git rm --cached go-backend/main`, and ignore built binaries.
