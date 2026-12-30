@@ -51,3 +51,20 @@ func (t *Tx) HideEmptyFolders(ctx context.Context, folderID int64) error {
 		folderID = *parentID
 	}
 }
+
+// UnhideFolders shows folderID and every folder above it again.
+func (t *Tx) UnhideFolders(ctx context.Context, folderID int64) error {
+	for {
+		var parentID *int64
+		err := t.tx.QueryRowContext(ctx, `
+		   UPDATE folders set hidden = 0 WHERE id = ? RETURNING parentID
+		   `, folderID).Scan(&parentID)
+		if err != nil {
+			return err
+		}
+		if parentID == nil {
+			return nil
+		}
+		folderID = *parentID
+	}
+}
