@@ -321,8 +321,18 @@ func (s *Scanner) reconcile(ctx context.Context, p string) error {
 
 	// All slow work is done. Now write everything in one short transaction.
 	err = s.store.WithTx(ctx, func(tx *store.Tx) error {
+		newVisible := false
 		for _, j := range jobs {
 			if err := s.write(ctx, tx, folder.ID, j); err != nil {
+				return err
+			}
+			if j.row == nil && (j.moveFrom == nil || !j.moveFrom.Hidden) {
+				newVisible = true
+			}
+		}
+		if newVisible {
+			// A new photo in a hidden folder must show up: unhide the folder and the ones above it.
+			if err := tx.UnhideFolders(ctx, folder.ID); err != nil {
 				return err
 			}
 		}
