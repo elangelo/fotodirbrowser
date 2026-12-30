@@ -158,6 +158,7 @@ export class SidePanelManager {
 
             // For now, show basic info (extended info would come from API)
             const detailedInfo = document.createElement('div');
+            detailedInfo.className = 'file-details';
             detailedInfo.innerHTML = `
                 <h4>Detailed Information</h4>
                 <div class="info-group">
@@ -166,7 +167,7 @@ export class SidePanelManager {
                     ${this.renderAccessInfo(item)}
                 </div>
             `;
-
+            this.fileInfo.querySelector('.file-details').remove();
             this.fileInfo.appendChild(detailedInfo);
             this.clearMessages();
 
