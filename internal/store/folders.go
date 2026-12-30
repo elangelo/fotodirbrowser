@@ -14,13 +14,14 @@ type Folder struct {
 	Name         string
 	MTime        int64  // directory mtime (Unix seconds) at the last reconcile
 	MissingSince *int64 // nil while the directory exists on disk
+	Hidden       bool
 }
 
-const folderColumns = `id, parent_id, path, name, mtime, missing_since`
+const folderColumns = `id, parent_id, path, name, mtime, missing_since, hidden`
 
 func scanFolder(row interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
-	err := row.Scan(&f.ID, &f.ParentID, &f.Path, &f.Name, &f.MTime, &f.MissingSince)
+	err := row.Scan(&f.ID, &f.ParentID, &f.Path, &f.Name, &f.MTime, &f.MissingSince, &f.Hidden)
 	return f, err
 }
 
