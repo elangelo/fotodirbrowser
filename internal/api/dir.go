@@ -25,10 +25,11 @@ type dirResponse struct {
 }
 
 type folderJSON struct {
-	Type string   `json:"type"` // always "folder"
-	Name string   `json:"name"`
-	Path string   `json:"path"`
-	Tags []string `json:"tags"`
+	Type   string   `json:"type"` // always "folder"
+	Name   string   `json:"name"`
+	Path   string   `json:"path"`
+	Tags   []string `json:"tags"`
+	Hidden bool     `json:"hidden,omitempty`
 }
 
 type mediaJSON struct {
@@ -43,6 +44,7 @@ type mediaJSON struct {
 	Duration float64 `json:"duration,omitempty"` // left out for images
 	Thumb    string  `json:"thumb"`
 	Preview  string  `json:"preview,omitempty"` // images only
+	Hidden   bool    `json:"hidden,omitempty"`
 }
 
 // toMediaJSON turns a database row into what the browser gets. The ?v= in the
@@ -58,6 +60,7 @@ func toMediaJSON(m store.Media) mediaJSON {
 		TakenAt:  m.TakenAt,
 		Size:     m.Size,
 		Duration: m.Duration,
+		Hidden:   m.Hidden,
 		Thumb:    fmt.Sprintf("/api/thumb/%d/thumb?v=%d", m.ID, m.MTime),
 	}
 	if m.Kind == "image" {
@@ -86,6 +89,8 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("sort must be taken or name")
 	}
 
+	withHidden := r.URL.Query().Get("hidden") == "1" // "show hidden" is switched on
+
 	// Pick up changes on disk first. If that fails, still show what we have.
 	if err := a.scanner.EnsureFresh(r.Context(), p); err != nil && !errors.Is(err, store.ErrNotFound) {
 		slog.Warn("refresh folder", "path", p, "err", err)
@@ -109,7 +114,7 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	if folder.ParentID != nil {
-		siblings, err := a.store.VisibleChildFolders(r.Context(), *folder.ParentID, false)
+		siblings, err := a.store.VisibleChildFolders(r.Context(), *folder.ParentID, withHidden)
 		if err != nil {
 			return err
 		}
@@ -122,15 +127,16 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	children, err := a.store.VisibleChildFolders(r.Context(), folder.ID, false)
+	children, err := a.store.VisibleChildFolders(r.Context(), folder.ID, withHidden)
 	if err != nil {
 		return err
 	}
 	for _, c := range children {
-		resp.Folders = append(resp.Folders, folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: []string{}})
+		resp.Folders = append(resp.Folders,
+			folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: []string{}, Hidden: c.Hidden})
 	}
 
-	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName, false)
+	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName, withHidden)
 	if err != nil {
 		return err
 	}
