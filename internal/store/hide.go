@@ -27,3 +27,27 @@ func (t *Tx) LogEvent(ctx context.Context, at int64, op, path string) error {
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO events (at, op, path) VALUES (?, ?, ?)`, at, op, path)
 	return err
 }
+
+// HideEmptyFolders hides folderID if nothing visible is left in it, then does
+// the same for its parent, and so on upwards. The root folder is never hidden.
+func (t *Tx) HideEmptyFolders(ctx context.Context, folderID int64) error {
+	for {
+		var parentID *int64
+		var visible int
+		err := t.tx.QueryRowContext(ctx, `
+			SELECT parent_id,
+				(SELECT count(*) FROM media WHERE folder_id = f.id AND hidden = 0 AND missing_since IS NULL) +
+				(SELECT count(*) FROM folders WHERE parent_id = f.id AND hidden = 0 AND missing_since IS NULL)
+			FROM folders f WHERE id = ?`, folderID).Scan(&parentID, &visible)
+		if err != nil {
+			return err
+		}
+		if parentID == nil || visible > 0 {
+			return nil // reached the root, or this folder still shows something
+		}
+		if _, err := t.tx.ExecContext(ctx, `UPDATE folders SET hidden = 1 WHERE id = ?`, folderID); err != nil {
+			return err
+		}
+		folderID = *parentID
+	}
+}
