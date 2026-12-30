@@ -34,4 +34,6 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/dir", handler(a.dir))
 	mux.Handle("GET /api/file/{id}", handler(a.file))
 	mux.Handle("GET /api/thumb/{id}/{size}", handler(a.thumb))
+	mux.Handle("DELETE /api/media/{id}", handler(a.hide))
+	mux.Handle("POST /api/media/{id}/restore", handler(a.restore))
 }
