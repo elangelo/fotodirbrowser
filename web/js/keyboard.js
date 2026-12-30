@@ -4,8 +4,6 @@ export class KeyboardHandler {
         this.app = null;
         this.isEnabled = true;
         this.shortcuts = new Map();
-
-        this.init();
     }
 
     /**

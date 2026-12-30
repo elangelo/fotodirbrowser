@@ -35,29 +35,6 @@ export class ModalManager {
         this.modalPrev.addEventListener('click', () => this.navigate('prev'));
         this.modalNext.addEventListener('click', () => this.navigate('next'));
 
-        // Keyboard navigation
-        document.addEventListener('keydown', (e) => {
-            if (!this.isOpen) return;
-
-            switch (e.key) {
-                case 'Escape':
-                    this.close();
-                    break;
-                case 'ArrowLeft':
-                    e.preventDefault();
-                    this.navigate('prev');
-                    break;
-                case 'ArrowRight':
-                    e.preventDefault();
-                    this.navigate('next');
-                    break;
-                case ' ':
-                    e.preventDefault();
-                    this.togglePlayback();
-                    break;
-            }
-        });
-
         // Touch/swipe support for mobile
         this.addTouchSupport();
     }
