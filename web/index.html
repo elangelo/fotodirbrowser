@@ -25,6 +25,8 @@
             </ul>
         </div>
         <div class="split">
+            <!-- Show hidden ("deleted") photos and folders -->
+            <label class="show-hidden"><input type="checkbox" id="show-hidden"> Show hidden</label>
             <!-- Previous/Next navigation -->
             <span id="prev-nav" class="inactivenavigation">&lt;</span>
             <span id="next-nav" class="inactivenavigation">&gt;</span>
@@ -86,6 +88,9 @@
                                 d="m19,6v14a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V6m3,0V4a2,2 0 0,1 2,-2h4a2,2 0 0,1 2,2v2" />
                         </svg>
                         Delete
+                    </button>
+                    <button id="action-restore" class="action-btn" hidden>
+                        Restore
                     </button>
                     <button id="action-info" class="action-btn">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

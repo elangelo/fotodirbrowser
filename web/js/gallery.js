@@ -77,6 +77,10 @@ export class GalleryRenderer {
             element.dataset.orientation = item.orientation;
         }
 
+        if (item.hidden) {
+            element.classList.add('hidden-item'); // only happens with "show hidden" on
+        }
+
         if (item.type === 'folder') {
             element.innerHTML = this.createFolderHTML(item);
             element.classList.add('folder-thumb');

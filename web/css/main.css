@@ -49,8 +49,13 @@ img {
 }
 
 @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
 }
 
 /* Navigation styles */
@@ -87,6 +92,19 @@ img {
     background-color: #555;
 }
 
+.show-hidden {
+    color: #ccc;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+/* Hidden ("deleted") items, only shown with "Show hidden" on */
+.hidden-item {
+    opacity: 0.4;
+}
+
 .inactivenavigation {
     background-color: #222 !important;
     color: #666 !important;
@@ -113,7 +131,8 @@ a.baseNavigation:hover {
 /* Justified gallery styles */
 .justified-gallery {
     padding: 20px;
-    line-height: 0; /* Remove unwanted spacing */
+    line-height: 0;
+    /* Remove unwanted spacing */
 }
 
 .justified-row {
@@ -132,12 +151,12 @@ a.baseNavigation:hover {
     transition: all 0.3s ease;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .thumb:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
     z-index: 10;
 }
 
@@ -161,7 +180,7 @@ a.baseNavigation:hover {
 }
 
 .thumblabel {
-    background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.9) 100%);
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.9) 100%);
     color: #fff;
     padding: 8px 12px;
     font-size: 11px;
@@ -177,15 +196,15 @@ a.baseNavigation:hover {
     .justified-gallery {
         padding: 10px;
     }
-    
+
     .justified-row {
         margin-bottom: 1px;
     }
-    
+
     .thumb {
         min-height: 160px !important;
     }
-    
+
     .thumblabel {
         font-size: 10px !important;
         padding: 6px !important;
@@ -196,7 +215,7 @@ a.baseNavigation:hover {
         right: 0 !important;
         z-index: 2 !important;
     }
-    
+
     .thumbimg {
         height: calc(100% - 35px) !important;
     }
@@ -206,13 +225,13 @@ a.baseNavigation:hover {
     .thumb {
         min-height: 140px !important;
     }
-    
+
     .thumblabel {
         font-size: 9px !important;
         padding: 4px !important;
         height: 30px !important;
     }
-    
+
     .thumbimg {
         height: calc(100% - 30px) !important;
     }
@@ -310,11 +329,11 @@ a.baseNavigation:hover {
         flex-direction: column;
         gap: 10px;
     }
-    
+
     .gallery-container {
         padding: 10px;
     }
-    
+
     .thumblabel {
         font-size: 12px;
         padding: 8px;

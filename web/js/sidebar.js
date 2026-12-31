@@ -8,6 +8,7 @@ export class SidePanelManager {
         this.actionDownload = document.getElementById('action-download');
         this.actionDelete = document.getElementById('action-delete');
         this.actionInfo = document.getElementById('action-info');
+        this.actionRestore = document.getElementById('action-restore');
         this.fileInfo = document.getElementById('file-info');
 
         this.currentItem = null;
@@ -16,6 +17,7 @@ export class SidePanelManager {
         this.onDownload = null;
         this.onDelete = null;
         this.onInfo = null;
+        this.onRestore = null;
 
         this.init();
     }
@@ -34,6 +36,12 @@ export class SidePanelManager {
         this.actionDelete.addEventListener('click', () => {
             if (this.currentItem && this.onDelete) {
                 this.onDelete(this.currentItem);
+            }
+        });
+
+        this.actionRestore.addEventListener('click', () => {
+            if (this.currentItem && this.onRestore) {
+                this.onRestore(this.currentItem);
             }
         });
 
@@ -64,6 +72,10 @@ export class SidePanelManager {
 
         this.sidePanelTitle.textContent = item.name;
         this.sidePanel.classList.add('open');
+
+        // A hidden item gets Restore instead of Delete
+        this.actionDelete.hidden = !!item.hidden;
+        this.actionRestore.hidden = !item.hidden;
 
         // Show file preview and basic info
         this.renderFilePreview(item);

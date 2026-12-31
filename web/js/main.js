@@ -23,6 +23,8 @@ class PhotoBrowserApp {
         this.currentMedia = [];
         this.currentDirectories = [];
 
+        this.showHidden = false;
+
         this.init();
     }
 
@@ -34,6 +36,8 @@ class PhotoBrowserApp {
 
             // Load the folder in the URL (?path=…), and open the photo in ?media=… if any
             const params = new URLSearchParams(window.location.search);
+            this.showHidden = params.get('hidden') === '1';
+            document.getElementById('show-hidden').checked = this.showHidden;
             await this.loadDirectory(params.get('path') || '/', false);
             const index = this.currentMedia.findIndex(m => m.name === params.get('media'));
             if (index >= 0) {
@@ -92,6 +96,10 @@ class PhotoBrowserApp {
             this.showFileInfo(item);
         };
 
+        this.sidePanelManager.onRestore = (item) => {
+            this.restoreFile(item);
+        };
+
         // Window resize for mosaic layout
         window.addEventListener('resize', () => {
             this.mosaicLayout.refresh();
@@ -101,6 +109,19 @@ class PhotoBrowserApp {
         window.addEventListener('popstate', (event) => {
             const path = event.state?.path || '/';
             this.loadDirectory(path, false);
+        });
+
+        // "Show hidden" checkbox: reload the folder with or without hidden items
+        document.getElementById('show-hidden').addEventListener('change', (e) => {
+            this.showHidden = e.target.checked;
+            const url = new URL(window.location);
+            if (this.showHidden) {
+                url.searchParams.set('hidden', '1');
+            } else {
+                url.searchParams.delete('hidden');
+            }
+            history.replaceState(history.state, '', url);
+            this.loadDirectory(this.currentPath, false);
         });
     }
 
@@ -120,7 +141,7 @@ class PhotoBrowserApp {
             }
 
             // One request: folder, breadcrumbs, previous/next, subfolders and media
-            const data = await this.api.getDir(path);
+            const data = await this.api.getDir(path, 'taken', this.showHidden);
 
             this.currentMedia = data.media;
             this.currentDirectories = data.folders;
@@ -181,25 +202,31 @@ class PhotoBrowserApp {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
-            // Remove item from current media array
-            const index = this.currentMedia.findIndex(media => media.id === item.id);
-            if (index > -1) {
-                this.currentMedia.splice(index, 1);
-
-                // Re-render gallery
-                const allItems = [...this.currentDirectories, ...this.currentMedia];
-                this.galleryRenderer.render(allItems);
-                this.mosaicLayout.apply();
-            }
-
-            this.sidePanelManager.showSuccess('File deleted successfully');
             this.sidePanelManager.close();
+            // Reload: the tile goes away (or turns grey with "Show hidden" on)
+            await this.loadDirectory(this.currentPath, false);
 
         } catch (error) {
             console.error('Delete failed:', error);
             this.sidePanelManager.showError('Delete failed');
         } finally {
             this.loadingManager.hide();
+        }
+    }
+
+    async restoreFile(item) {
+        try {
+            const response = await fetch(`/api/media/${item.id}/restore`, {
+                method: 'POST'
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            this.sidePanelManager.close();
+            await this.loadDirectory(this.currentPath, false);
+        } catch (error) {
+            console.error('Restore failed:', error);
+            this.sidePanelManager.showError('Restore failed');
         }
     }
 
