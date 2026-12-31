@@ -83,7 +83,15 @@ export class KeyboardHandler {
 
         // File operations
         this.addShortcut(['Delete'], (e) => {
-            if (this.isSidePanelOpen()) {
+            if (this.isModalOpen()) {
+                // In the lightbox: delete the photo you're looking at
+                e.preventDefault();
+                const item = this.app?.modalManager?.getCurrentMedia();
+                if (item) {
+                    this.app.closeModal();
+                    this.app.deleteFile(item);
+                }
+            } else if (this.isSidePanelOpen()) {
                 e.preventDefault();
                 this.deleteCurrentFile();
             }
