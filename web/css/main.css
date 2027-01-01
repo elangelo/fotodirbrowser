@@ -269,6 +269,7 @@ a.baseNavigation:hover {
 }
 
 .thumbtag {
+    line-height: 1.4; /* .justified-gallery sets line-height: 0 for the images */
     background-color: rgba(76, 175, 80, 0.8);
     color: white;
     padding: 2px 6px;
@@ -443,9 +444,18 @@ a.baseNavigation:hover {
     color: #e53935;
 }
 
-.thumb.selected {
-    outline: 3px solid #4CAF50;
-    outline-offset: -3px;
+/* An overlay, not an outline: the hover zoom puts the photo on a layer above an outline */
+.thumb.selected::after {
+    content: '✓';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border: 4px solid #4CAF50;
+    background: rgba(76, 175, 80, 0.25);
+    color: white;
+    font: bold 18px/28px sans-serif;
+    text-align: center;
+    pointer-events: none; /* clicks still reach the tile */
 }
 
 .selection-bar {

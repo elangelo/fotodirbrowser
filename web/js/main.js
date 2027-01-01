@@ -72,13 +72,11 @@ class PhotoBrowserApp {
             if (item.type !== 'folder' && (event.ctrlKey || event.metaKey || event.shiftKey)) {
                 this.toggleSelection(item, index, event);
             } else if (item.type === 'folder') {
-                if (item.type === 'folder') {
-                    this.loadDirectory(item.path);
-                } else {
-                    this.modalManager.open(this.currentMedia, index - this.currentDirectories.length);
-                }
-            };
-        }
+                this.loadDirectory(item.path);
+            } else {
+                this.modalManager.open(this.currentMedia, index - this.currentDirectories.length);
+            }
+        };
 
         // Gallery item context menu (right-click)
         this.galleryRenderer.onItemRightClick = (item, event) => {
