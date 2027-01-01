@@ -27,6 +27,8 @@
         <div class="split">
             <!-- Show hidden ("deleted") photos and folders -->
             <label class="show-hidden"><input type="checkbox" id="show-hidden"> Show hidden</label>
+            <!-- Only photos with a heart -->
+            <label class="show-hidden"><input type="checkbox" id="only-favorites"> Favorites only</label>
             <!-- Previous/Next navigation -->
             <span id="prev-nav" class="inactivenavigation">&lt;</span>
             <span id="next-nav" class="inactivenavigation">&gt;</span>
@@ -108,6 +110,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Tag suggestions for every tag input; filled from /api/tags -->
+    <datalist id="tag-suggestions"></datalist>
 
     <!-- JavaScript bundle -->
     <script type="module" src="/js/main.js"></script>

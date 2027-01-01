@@ -7,6 +7,7 @@ import { SidePanelManager } from './sidebar.js';
 import { JustifiedLayout } from './justified.js';
 import { KeyboardHandler } from './keyboard.js';
 import { LoadingManager } from './loading.js';
+import { refreshSuggestions } from './tags.js';
 
 class PhotoBrowserApp {
     constructor() {
@@ -24,6 +25,7 @@ class PhotoBrowserApp {
         this.currentDirectories = [];
 
         this.showHidden = false;
+        this.onlyFavorites = false;
 
         this.init();
     }
@@ -37,7 +39,10 @@ class PhotoBrowserApp {
             // Load the folder in the URL (?path=…), and open the photo in ?media=… if any
             const params = new URLSearchParams(window.location.search);
             this.showHidden = params.get('hidden') === '1';
+            this.onlyFavorites = params.get('favorites') === '1';
             document.getElementById('show-hidden').checked = this.showHidden;
+            document.getElementById('only-favorites').checked = this.onlyFavorites;
+            refreshSuggestions(this.api).catch(error => console.error('Loading tags failed:', error));
             await this.loadDirectory(params.get('path') || '/', false);
             const index = this.currentMedia.findIndex(m => m.name === params.get('media'));
             if (index >= 0) {
@@ -73,6 +78,9 @@ class PhotoBrowserApp {
                 this.sidePanelManager.open(item);
             }
         };
+
+        // Hearts and tags, wherever they are clicked or typed
+        this.galleryRenderer.onFavoriteClick = (item) => this.toggleFavorite(item);
 
         // Modal events
         this.modalManager.onNavigate = (direction) => {
@@ -123,6 +131,19 @@ class PhotoBrowserApp {
             history.replaceState(history.state, '', url);
             this.loadDirectory(this.currentPath, false);
         });
+
+        // "Favorites only" checkbox: the same, with ?favorites=1
+        document.getElementById('only-favorites').addEventListener('change', (e) => {
+            this.onlyFavorites = e.target.checked;
+            const url = new URL(window.location);
+            if (this.onlyFavorites) {
+                url.searchParams.set('favorites', '1');
+            } else {
+                url.searchParams.delete('favorites');
+            }
+            history.replaceState(history.state, '', url);
+            this.loadDirectory(this.currentPath, false);
+        });
     }
 
     async loadDirectory(path, pushState = true) {
@@ -141,7 +162,7 @@ class PhotoBrowserApp {
             }
 
             // One request: folder, breadcrumbs, previous/next, subfolders and media
-            const data = await this.api.getDir(path, 'taken', this.showHidden);
+            const data = await this.api.getDir(path, 'taken', this.showHidden, this.onlyFavorites);
 
             this.currentMedia = data.media;
             this.currentDirectories = data.folders;
@@ -227,6 +248,22 @@ class PhotoBrowserApp {
         } catch (error) {
             console.error('Restore failed:', error);
             this.sidePanelManager.showError('Restore failed');
+        }
+    }
+
+    /**
+    * Give a photo a heart, or take it away.
+    * @param {Object} item - Media item
+    */
+    async toggleFavorite(item) {
+        try {
+            const favorite = !item.favorite;
+            await this.api.setFavorite(item.id, favorite);
+            item.favorite = favorite; // the same object the tiles, lightbox and side panel show
+            this.galleryRenderer.updateFavorite(item);
+        } catch (error) {
+            console.error('Saving the heart failed:', error);
+            alert('Saving the heart failed');
         }
     }
 

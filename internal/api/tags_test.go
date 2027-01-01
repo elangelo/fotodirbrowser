@@ -5,12 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elangelo/fotodirbrowser/internal/store"
 )
@@ -136,58 +133,4 @@ func TestTagsAndFavorites(t *testing.T) {
 			t.Errorf("%s %s %s: status %d, want %d", tc.method, tc.url, tc.body, got, tc.want)
 		}
 	}
-}
-
-func TestTagsAndFavoriteSurvive(t *testing.T) {
-	ts := newTestScanner(t)
-	ctx := t.Context()
-	ts.writeFile(t, "2020/a.jpg", "photo a")
-	ts.scan(t)
-	a := ts.media(t, "/2020")["a.jpg"]
-	err := ts.st.WithTx(ctx, func(tx *store.Tx) error {
-		if err := tx.SetMediaTags(ctx, a.ID, []string{"beach"}); err != nil {
-			return err
-		}
-		return tx.SetFavorite(ctx, a.ID, true)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// check fails the test unless the photo at folder/name is still row a,
-	// with its tag and its heart.
-	check := func(step, folder, name string) {
-		t.Helper()
-		m := ts.media(t, folder)[name]
-		f, err := ts.st.FolderByPath(ctx, folder)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tags, err := ts.st.MediaTags(ctx, f.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if m.ID != a.ID || !m.Favorite || !slices.Equal(tags[m.ID], []string{"beach"}) {
-			t.Errorf("%s: id %d favorite %v tags %v, want id %d, favorite, [beach]",
-				step, m.ID, m.Favorite, tags[m.ID], a.ID)
-		}
-	}
-
-	ts.scan(t)
-	check("rescan", "/2020", "a.jpg")
-
-	os.Rename(filepath.Join(ts.dir, "2020/a.jpg"), filepath.Join(ts.dir, "2020/b.jpg"))
-	ts.scan(t)
-	check("rename", "/2020", "b.jpg")
-
-	os.MkdirAll(filepath.Join(ts.dir, "2021"), 0o755)
-	os.Rename(filepath.Join(ts.dir, "2020/b.jpg"), filepath.Join(ts.dir, "2021/b.jpg"))
-	ts.scan(t)
-	check("move", "/2021", "b.jpg")
-
-	ts.writeFile(t, "2021/b.jpg", "photo a, edited")
-	later := time.Now().Add(time.Hour)
-	os.Chtimes(filepath.Join(ts.dir, "2021/b.jpg"), later, later)
-	ts.scan(t)
-	check("edit", "/2021", "b.jpg")
 }

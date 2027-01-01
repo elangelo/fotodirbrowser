@@ -29,7 +29,7 @@ type folderJSON struct {
 	Name   string   `json:"name"`
 	Path   string   `json:"path"`
 	Tags   []string `json:"tags"`
-	Hidden bool     `json:"hidden,omitempty`
+	Hidden bool     `json:"hidden,omitempty"`
 }
 
 type mediaJSON struct {

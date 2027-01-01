@@ -5,6 +5,7 @@ export class GalleryRenderer {
         this.gallery = document.getElementById('gallery');
         this.onItemClick = null;
         this.onItemRightClick = null;
+        this.onFavoriteClick = null;
 
         this.init();
     }
@@ -65,6 +66,10 @@ export class GalleryRenderer {
         element.dataset.type = item.type;
         element.dataset.path = item.path;
 
+        if (item.id) {
+            element.dataset.id = item.id; // media only; folders have no id
+        }
+
         // Store dimensions from API for layout calculations
         if (item.width && item.height) {
             element.dataset.width = item.width;
@@ -87,6 +92,12 @@ export class GalleryRenderer {
         } else {
             element.innerHTML = this.createMediaHTML(item);
             element.classList.add(`${item.type}-thumb`);
+            element.querySelector('.heart').addEventListener('click', (e) => {
+                e.stopPropagation(); // a click on the heart must not open the lightbox
+                if (this.onFavoriteClick) {
+                    this.onFavoriteClick(item);
+                }
+            });
         }
 
         // Add event listeners
@@ -154,11 +165,23 @@ export class GalleryRenderer {
             <div class="media-container">
                 ${mediaElement}
                 ${videoOverlay}
+                <button class="heart${media.favorite ? ' on' : ''}" title="Favorite">♥</button>
             </div>
             <div class="thumblabel">
                 ${this.escapeHtml(media.name)}
             </div>
         `;
+    }
+
+    /**
+         * Show the heart of one photo as on or off.
+         * @param {Object} item - Media item
+         */
+    updateFavorite(item) {
+        const heart = this.gallery.querySelector(`.thumb[data-id="${item.id}"] .heart`);
+        if (heart) {
+            heart.classList.toggle('on', item.favorite);
+        }
     }
 
     /**
