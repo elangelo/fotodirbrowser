@@ -22,6 +22,7 @@ type Media struct {
 	Camera       string
 	MissingSince *int64 // nil while the file exists on disk
 	Hidden       bool
+	Favorite     bool
 
 	Path string // not a column: folder path + "/" + name, filled in by queries
 }
@@ -30,12 +31,12 @@ type Media struct {
 // rtrim keeps the root from producing "//a.jpg".
 const mediaPath = `rtrim(f.path, '/') || '/' || m.name`
 
-const mediaColumns = `m.id, m.folder_id, m.name, m.kind, m.size, m.mtime, m.fingerprint, m.width, m.height, m.orientation, m.taken_at, m.duration, m.camera, m.missing_since, m.hidden, ` + mediaPath
+const mediaColumns = `m.id, m.folder_id, m.name, m.kind, m.size, m.mtime, m.fingerprint, m.width, m.height, m.orientation, m.taken_at, m.duration, m.camera, m.missing_since, m.hidden, m.favorite, ` + mediaPath
 
 func scanMedia(row interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := row.Scan(&m.ID, &m.FolderID, &m.Name, &m.Kind, &m.Size, &m.MTime, &m.Fingerprint,
-		&m.Width, &m.Height, &m.Orientation, &m.TakenAt, &m.Duration, &m.Camera, &m.MissingSince, &m.Hidden, &m.Path)
+		&m.Width, &m.Height, &m.Orientation, &m.TakenAt, &m.Duration, &m.Camera, &m.MissingSince, &m.Hidden, &m.Favorite, &m.Path)
 	return m, err
 }
 

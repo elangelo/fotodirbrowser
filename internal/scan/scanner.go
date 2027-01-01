@@ -319,9 +319,22 @@ func (s *Scanner) reconcile(ctx context.Context, p string) error {
 
 	s.probeAll(ctx, jobs)
 
+	// The first time we see this folder, import the tag files of the old versions.
+	var oldTags []string
+	if folder.MTime == 0 {
+		oldTags = s.legacyTags(p)
+	}
+
 	// All slow work is done. Now write everything in one short transaction.
 	err = s.store.WithTx(ctx, func(tx *store.Tx) error {
 		newVisible := false
+
+		for _, tag := range oldTags {
+			if err := tx.AddFolderTag(ctx, folder.ID, tag); err != nil {
+				return err
+			}
+		}
+
 		for _, j := range jobs {
 			if err := s.write(ctx, tx, folder.ID, j); err != nil {
 				return err
