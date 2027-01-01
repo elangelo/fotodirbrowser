@@ -36,4 +36,9 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/thumb/{id}/{size}", handler(a.thumb))
 	mux.Handle("DELETE /api/media/{id}", handler(a.hide))
 	mux.Handle("POST /api/media/{id}/restore", handler(a.restore))
+	mux.Handle("GET /api/tags", handler(a.allTags))
+	mux.Handle("PUT /api/media/{id}/tags", handler(a.setMediaTags))
+	mux.Handle("PUT /api/folder/tags", handler(a.setFolderTags))
+	mux.Handle("POST /api/tags/apply", handler(a.applyTags))
+	mux.Handle("PUT /api/media/{id}/favorite", handler(a.setFavorite))
 }

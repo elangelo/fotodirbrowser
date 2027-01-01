@@ -33,18 +33,20 @@ type folderJSON struct {
 }
 
 type mediaJSON struct {
-	ID       int64   `json:"id"`
-	Type     string  `json:"type"` // "image" or "video"
-	Name     string  `json:"name"`
-	Path     string  `json:"path"`
-	Width    int     `json:"width"`
-	Height   int     `json:"height"`
-	TakenAt  int64   `json:"takenAt"` // wall-clock Unix seconds
-	Size     int64   `json:"size"`
-	Duration float64 `json:"duration,omitempty"` // left out for images
-	Thumb    string  `json:"thumb"`
-	Preview  string  `json:"preview,omitempty"` // images only
-	Hidden   bool    `json:"hidden,omitempty"`
+	ID       int64    `json:"id"`
+	Type     string   `json:"type"` // "image" or "video"
+	Name     string   `json:"name"`
+	Path     string   `json:"path"`
+	Width    int      `json:"width"`
+	Height   int      `json:"height"`
+	TakenAt  int64    `json:"takenAt"` // wall-clock Unix seconds
+	Size     int64    `json:"size"`
+	Duration float64  `json:"duration,omitempty"` // left out for images
+	Thumb    string   `json:"thumb"`
+	Preview  string   `json:"preview,omitempty"` // images only
+	Hidden   bool     `json:"hidden,omitempty"`
+	Favorite bool     `json:"favorite"`
+	Tags     []string `json:"tags"`
 }
 
 // toMediaJSON turns a database row into what the browser gets. The ?v= in the
@@ -62,11 +64,20 @@ func toMediaJSON(m store.Media) mediaJSON {
 		Duration: m.Duration,
 		Hidden:   m.Hidden,
 		Thumb:    fmt.Sprintf("/api/thumb/%d/thumb?v=%d", m.ID, m.MTime),
+		Favorite: m.Favorite,
 	}
 	if m.Kind == "image" {
 		j.Preview = fmt.Sprintf("/api/thumb/%d/preview?v=%d", m.ID, m.MTime)
 	}
 	return j
+}
+
+// orEmpty returns list, or an empty list instead of nil, so JSON gets [] and not null.
+func orEmpty(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
 }
 
 // dir handles GET /api/dir?path=/2020/2020-01-01&sort=taken|name
@@ -89,7 +100,8 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("sort must be taken or name")
 	}
 
-	withHidden := r.URL.Query().Get("hidden") == "1" // "show hidden" is switched on
+	withHidden := r.URL.Query().Get("hidden") == "1"       // "show hidden" is switched on
+	onlyFavorites := r.URL.Query().Get("favorites") == "1" // "favorites only" is switched on
 
 	// Pick up changes on disk first. If that fails, still show what we have.
 	if err := a.scanner.EnsureFresh(r.Context(), p); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -104,11 +116,20 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("folder %q is gone: %w", p, store.ErrNotFound)
 	}
 
+	folderTags, err := a.store.FolderTags(r.Context(), folder.ID)
+	if err != nil {
+		return err
+	}
+	mediaTags, err := a.store.MediaTags(r.Context(), folder.ID)
+	if err != nil {
+		return err
+	}
+
 	resp := dirResponse{
 		Path:        p,
 		Name:        folder.Name,
 		Breadcrumbs: breadcrumbs(p),
-		Tags:        []string{},
+		Tags:        orEmpty(folderTags[folder.ID]),
 		Folders:     []folderJSON{},
 		Media:       []mediaJSON{},
 	}
@@ -133,7 +154,7 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, c := range children {
 		resp.Folders = append(resp.Folders,
-			folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: []string{}, Hidden: c.Hidden})
+			folderJSON{Type: "folder", Name: c.Name, Path: c.Path, Tags: orEmpty(folderTags[c.ID]), Hidden: c.Hidden})
 	}
 
 	list, err := a.store.VisibleMedia(r.Context(), folder.ID, byName, withHidden)
@@ -141,7 +162,12 @@ func (a *API) dir(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, m := range list {
-		resp.Media = append(resp.Media, toMediaJSON(m))
+		if onlyFavorites && !m.Favorite {
+			continue
+		}
+		j := toMediaJSON(m)
+		j.Tags = orEmpty(mediaTags[m.ID])
+		resp.Media = append(resp.Media, j)
 	}
 
 	writeJSON(w, http.StatusOK, resp)
