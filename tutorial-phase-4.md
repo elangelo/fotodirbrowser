@@ -1526,9 +1526,18 @@ export async function refreshSuggestions(api) {
        color: #e53935;
    }
 
-   .thumb.selected {
-       outline: 3px solid #4CAF50;
-       outline-offset: -3px;
+   /* An overlay, not an outline: the hover zoom puts the photo on a layer above an outline */
+   .thumb.selected::after {
+       content: '✓';
+       position: absolute;
+       inset: 0;
+       z-index: 5;
+       border: 4px solid #4CAF50;
+       background: rgba(76, 175, 80, 0.25);
+       color: white;
+       font: bold 18px/28px sans-serif;
+       text-align: center;
+       pointer-events: none; /* clicks still reach the tile */
    }
 
    .selection-bar {
@@ -1902,7 +1911,14 @@ Then right-click the same photo: the side panel shows "beach" too. Click its ×:
                  this.renderFolderTags(data);
      ```
 
-✅ Open a folder: "Folder tags:" shows above the gallery, with any tags from an old `tags` file. Add one: go up a level, and the folder's tile shows it in its tag cloud. At **Home** the bar is gone.
+**Do (CSS):** the chips in a folder tile's tag cloud are only 4 px tall, and the letters stick out of them. `.justified-gallery` sets `line-height: 0` (it removes the gaps between images), and the chips inherit it, so they're only as tall as their padding. In `web/css/main.css`, add a line height to `.thumbtag`:
+```css
+.thumbtag {
+    line-height: 1.4; /* .justified-gallery sets line-height: 0 for the images */
+```
+(keep the rest of the rule as it is).
+
+✅ Open a folder: "Folder tags:" shows above the gallery, with any tags from an old `tags` file. Add one: go up a level, and the folder's tile shows it in its tag cloud, with the chip fully around the text. At **Home** the bar is gone.
 
 ### Round 2: select photos, and tag them all
 
