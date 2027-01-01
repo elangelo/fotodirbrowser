@@ -111,6 +111,17 @@ export class KeyboardHandler {
             }
         });
 
+        this.addShortcut(['f'], (e) => {
+            if (this.isModalOpen()) {
+                // In the lightbox: heart (or un-heart) the photo you're looking at
+                e.preventDefault();
+                const item = this.app?.modalManager?.getCurrentMedia();
+                if (item) {
+                    this.app.toggleFavorite(item);
+                }
+            }
+        });
+
         // Gallery navigation
         this.addShortcut(['Home'], (e) => {
             if (!this.isModalOpen() && !this.isSidePanelOpen()) {

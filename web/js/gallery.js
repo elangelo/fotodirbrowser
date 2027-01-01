@@ -104,7 +104,7 @@ export class GalleryRenderer {
         element.addEventListener('click', (e) => {
             e.preventDefault();
             if (this.onItemClick) {
-                this.onItemClick(item, index);
+                this.onItemClick(item, index, e);
             }
         });
 
@@ -174,14 +174,24 @@ export class GalleryRenderer {
     }
 
     /**
-         * Show the heart of one photo as on or off.
-         * @param {Object} item - Media item
-         */
+     * Show the heart of one photo as on or off.
+     * @param {Object} item - Media item
+     */
     updateFavorite(item) {
         const heart = this.gallery.querySelector(`.thumb[data-id="${item.id}"] .heart`);
         if (heart) {
             heart.classList.toggle('on', item.favorite);
         }
+    }
+
+    /**
+     * Outline the tiles whose id is in ids.
+     * @param {Set<number>} ids - ids of the selected photos
+     */
+    markSelected(ids) {
+        this.gallery.querySelectorAll('.thumb').forEach(element => {
+            element.classList.toggle('selected', ids.has(Number(element.dataset.id)));
+        });
     }
 
     /**

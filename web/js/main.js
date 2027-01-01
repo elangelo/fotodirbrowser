@@ -7,7 +7,7 @@ import { SidePanelManager } from './sidebar.js';
 import { JustifiedLayout } from './justified.js';
 import { KeyboardHandler } from './keyboard.js';
 import { LoadingManager } from './loading.js';
-import { refreshSuggestions } from './tags.js';
+import { renderTagEditor, refreshSuggestions } from './tags.js';
 
 class PhotoBrowserApp {
     constructor() {
@@ -40,6 +40,11 @@ class PhotoBrowserApp {
             const params = new URLSearchParams(window.location.search);
             this.showHidden = params.get('hidden') === '1';
             this.onlyFavorites = params.get('favorites') === '1';
+
+            this.galleryItems = []; // folders and media, in the order of the tiles
+            this.selected = new Set(); // ids of the photos selected with Ctrl-click or Shift-click
+            this.lastClicked = -1; // tile index of the last Ctrl- or Shift-click
+
             document.getElementById('show-hidden').checked = this.showHidden;
             document.getElementById('only-favorites').checked = this.onlyFavorites;
             refreshSuggestions(this.api).catch(error => console.error('Loading tags failed:', error));
@@ -63,13 +68,17 @@ class PhotoBrowserApp {
         };
 
         // Gallery item clicks
-        this.galleryRenderer.onItemClick = (item, index) => {
-            if (item.type === 'folder') {
-                this.loadDirectory(item.path);
-            } else {
-                this.modalManager.open(this.currentMedia, index - this.currentDirectories.length);
-            }
-        };
+        this.galleryRenderer.onItemClick = (item, index, event) => {
+            if (item.type !== 'folder' && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+                this.toggleSelection(item, index, event);
+            } else if (item.type === 'folder') {
+                if (item.type === 'folder') {
+                    this.loadDirectory(item.path);
+                } else {
+                    this.modalManager.open(this.currentMedia, index - this.currentDirectories.length);
+                }
+            };
+        }
 
         // Gallery item context menu (right-click)
         this.galleryRenderer.onItemRightClick = (item, event) => {
@@ -81,6 +90,10 @@ class PhotoBrowserApp {
 
         // Hearts and tags, wherever they are clicked or typed
         this.galleryRenderer.onFavoriteClick = (item) => this.toggleFavorite(item);
+
+        this.modalManager.onFavorite = (item) => this.toggleFavorite(item);
+        this.modalManager.onTags = (item, tags) => this.setTags(item, tags);
+        this.sidePanelManager.onTags = (item, tags) => this.setTags(item, tags);
 
         // Modal events
         this.modalManager.onNavigate = (direction) => {
@@ -144,11 +157,31 @@ class PhotoBrowserApp {
             history.replaceState(history.state, '', url);
             this.loadDirectory(this.currentPath, false);
         });
+
+        // The selection bar
+        document.getElementById('selection-add').addEventListener('click', () => this.tagSelection(true));
+        document.getElementById('selection-remove').addEventListener('click', () => this.tagSelection(false));
+        document.getElementById('selection-clear').addEventListener('click', () => {
+            this.selected.clear();
+            this.updateSelection();
+        });
+        document.getElementById('selection-tag').addEventListener('keydown', (e) => {
+            e.stopPropagation(); // typing a tag must not trigger keyboard shortcuts
+            if (e.key === 'Enter') {
+                this.tagSelection(true);
+            }
+        });
     }
 
     async loadDirectory(path, pushState = true) {
         try {
             this.loadingManager.show();
+
+            // Opening another folder forgets the selection
+            if (path !== this.currentPath) {
+                this.selected.clear();
+                this.lastClicked = -1;
+            }
 
             // Update current path
             this.currentPath = path;
@@ -168,10 +201,12 @@ class PhotoBrowserApp {
             this.currentDirectories = data.folders;
 
             this.breadcrumbManager.update(data.breadcrumbs, { previous: data.prev, next: data.next });
-
+            this.renderFolderTags(data);
             // Combine media and directories for gallery
             const allItems = [...this.currentDirectories, ...this.currentMedia];
+            this.galleryItems = allItems;
             this.galleryRenderer.render(allItems);
+            this.updateSelection();
 
             // Apply mosaic layout
             setTimeout(() => {
@@ -252,6 +287,44 @@ class PhotoBrowserApp {
     }
 
     /**
+    * Show the tags of the folder you're in, with an input to add more.
+    * The root folder "/" has no tag bar.
+    * @param {Object} data - the /api/dir answer
+    */
+    renderFolderTags(data) {
+        const row = document.getElementById('folder-tags-row');
+        row.hidden = data.path === '/';
+        renderTagEditor(document.getElementById('folder-tags'), data.tags, async (tags) => {
+            try {
+                data.tags = await this.api.setFolderTags(data.path, tags);
+                this.renderFolderTags(data);
+                refreshSuggestions(this.api);
+            } catch (error) {
+                console.error('Saving folder tags failed:', error);
+                alert('Saving the folder tags failed');
+            }
+        });
+    }
+
+    /**
+    * Save new tags for one photo, then show them everywhere.
+    * @param {Object} item - Media item
+    * @param {string[]} tags - its new tags
+    */
+    async setTags(item, tags) {
+        try {
+            // The server answers with the tags as stored: trimmed, without repeats
+            item.tags = await this.api.setMediaTags(item.id, tags);
+            this.modalManager.updateToolbar();
+            this.sidePanelManager.renderTags();
+            refreshSuggestions(this.api);
+        } catch (error) {
+            console.error('Saving tags failed:', error);
+            alert('Saving the tags failed');
+        }
+    }
+
+    /**
     * Give a photo a heart, or take it away.
     * @param {Object} item - Media item
     */
@@ -261,9 +334,66 @@ class PhotoBrowserApp {
             await this.api.setFavorite(item.id, favorite);
             item.favorite = favorite; // the same object the tiles, lightbox and side panel show
             this.galleryRenderer.updateFavorite(item);
+            this.modalManager.updateToolbar();
         } catch (error) {
             console.error('Saving the heart failed:', error);
             alert('Saving the heart failed');
+        }
+    }
+
+    /**
+     * Ctrl-click (Cmd-click on a Mac) adds or removes one photo from the selection;
+     * Shift-click selects every photo from the last clicked one up to this one.
+     * @param {Object} item - the clicked media item
+     * @param {number} index - its tile index
+     * @param {MouseEvent} event - the click
+     */
+    toggleSelection(item, index, event) {
+        if (event.shiftKey && this.lastClicked >= 0) {
+            const from = Math.min(this.lastClicked, index);
+            const to = Math.max(this.lastClicked, index);
+            for (let i = from; i <= to; i++) {
+                const tile = this.galleryItems[i];
+                if (tile.type !== 'folder') {
+                    this.selected.add(tile.id);
+                }
+            }
+        } else if (this.selected.has(item.id)) {
+            this.selected.delete(item.id);
+        } else {
+            this.selected.add(item.id);
+        }
+        this.lastClicked = index;
+        this.updateSelection();
+    }
+
+    /**
+     * Outline the selected tiles, and show the selection bar while anything is selected.
+     */
+    updateSelection() {
+        this.galleryRenderer.markSelected(this.selected);
+        document.getElementById('selection-bar').hidden = this.selected.size === 0;
+        document.getElementById('selection-count').textContent = `${this.selected.size} selected`;
+    }
+
+    /**
+     * Add (add = true) or remove the tag typed in the selection bar, on every selected photo.
+     * @param {boolean} add - true for "Add tag", false for "Remove tag"
+     */
+    async tagSelection(add) {
+        const input = document.getElementById('selection-tag');
+        const tag = input.value.trim();
+        if (tag === '' || this.selected.size === 0) {
+            return;
+        }
+        try {
+            await this.api.applyTags([...this.selected], add ? [tag] : [], add ? [] : [tag]);
+            input.value = '';
+            await this.loadDirectory(this.currentPath, false); // shows the new tags; keeps the selection
+            refreshSuggestions(this.api);
+        } catch (error) {
+            console.error('Tagging the selection failed:', error);
+            alert('Tagging the selection failed');
         }
     }
 

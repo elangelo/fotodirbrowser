@@ -1,5 +1,5 @@
 // Side panel manager for file actions and information
-
+import { renderTagEditor } from './tags.js';
 export class SidePanelManager {
     constructor() {
         this.sidePanel = document.getElementById('side-panel');
@@ -10,6 +10,7 @@ export class SidePanelManager {
         this.actionInfo = document.getElementById('action-info');
         this.actionRestore = document.getElementById('action-restore');
         this.fileInfo = document.getElementById('file-info');
+        this.tagsBox = document.getElementById('side-tags');
 
         this.currentItem = null;
         this.isOpen = false;
@@ -18,6 +19,7 @@ export class SidePanelManager {
         this.onDelete = null;
         this.onInfo = null;
         this.onRestore = null;
+        this.onTags = null; // called with the item and its new tags
 
         this.init();
     }
@@ -76,6 +78,7 @@ export class SidePanelManager {
         // A hidden item gets Restore instead of Delete
         this.actionDelete.hidden = !!item.hidden;
         this.actionRestore.hidden = !item.hidden;
+        this.renderTags();
 
         // Show file preview and basic info
         this.renderFilePreview(item);
@@ -83,6 +86,15 @@ export class SidePanelManager {
 
         // Show backdrop on mobile
         this.showBackdrop();
+    }
+
+    /**
+     * Show the tags of the open item, with an input to add more.
+     */
+    renderTags() {
+        if (!this.currentItem) return;
+        const item = this.currentItem;
+        renderTagEditor(this.tagsBox, item.tags, (tags) => this.onTags?.(item, tags));
     }
 
     /**

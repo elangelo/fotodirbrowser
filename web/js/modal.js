@@ -1,4 +1,5 @@
 // Modal/Lightbox manager for media viewing
+import { renderTagEditor } from './tags.js';
 
 export class ModalManager {
     constructor() {
@@ -9,14 +10,15 @@ export class ModalManager {
         this.modalPrev = document.getElementById('modal-prev');
         this.modalNext = document.getElementById('modal-next');
         this.modalThumbnails = document.getElementById('modal-thumbnails');
-
+        this.toolbar = document.getElementById('modal-toolbar');
         this.currentMedia = [];
         this.currentIndex = 0;
         this.isOpen = false;
 
         this.onNavigate = null;
         this.onClose = null;
-
+        this.onFavorite = null; // called with the photo when its heart is clicked
+        this.onTags = null;     // called with the photo and its new tags
         this.init();
     }
 
@@ -73,6 +75,7 @@ export class ModalManager {
         // Clean up media
         this.modalMedia.innerHTML = '';
         this.modalThumbnails.innerHTML = '';
+        this.toolbar.innerHTML = '';
 
         // The URL no longer points at a photo
         const url = new URL(window.location);
@@ -115,7 +118,7 @@ export class ModalManager {
         const media = this.currentMedia[index];
         // Videos play the original; photos show the preview (at most 2048 px)
         const mediaURL = media.type === 'video' ? `/api/file/${media.id}` : media.preview;
-
+        this.updateToolbar();
         // Keep the URL pointing at this photo, so it can be bookmarked or shared
         const url = new URL(window.location);
         url.searchParams.set('media', media.name);
@@ -166,7 +169,26 @@ export class ModalManager {
             mediaElement.addEventListener('error', onError);
         }
     }
+    /**
+    * Show the heart and the tags of the photo being shown.
+    */
+    updateToolbar() {
+        if (!this.isOpen) return;
+        const media = this.currentMedia[this.currentIndex];
+        this.toolbar.innerHTML = '';
 
+        const heart = document.createElement('button');
+        heart.className = media.favorite ? 'heart on' : 'heart';
+        heart.textContent = '♥';
+        heart.title = 'Favorite (f)';
+        heart.addEventListener('click', () => this.onFavorite?.(media));
+        this.toolbar.appendChild(heart);
+
+        const tags = document.createElement('div');
+        tags.className = 'tag-bar';
+        this.toolbar.appendChild(tags);
+        renderTagEditor(tags, media.tags, (newTags) => this.onTags?.(media, newTags));
+    }
     /**
      * Render thumbnail navigation strip
      */

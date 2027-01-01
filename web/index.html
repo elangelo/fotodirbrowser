@@ -35,6 +35,12 @@
         </div>
     </div>
 
+    <!-- Tags of the folder you're in -->
+    <div id="folder-tags-row" class="folder-tags-row" hidden>
+        Folder tags:
+        <div id="folder-tags" class="tag-bar"></div>
+    </div>
+
     <div style="clear:both"></div>
 
     <!-- Main gallery container -->
@@ -47,6 +53,9 @@
         <div class="modal-content">
             <!-- Close button -->
             <span class="close" id="modal-close">&times;</span>
+
+            <!-- Heart and tags of the photo being shown -->
+            <div id="modal-toolbar" class="modal-toolbar"></div>
 
             <!-- Main media container -->
             <div id="modal-media" class="modal-media">
@@ -104,11 +113,21 @@
                         Info
                     </button>
                 </div>
+                <div id="side-tags" class="tag-bar"></div>
                 <div id="file-info" class="file-info">
                     <!-- File information will be populated by JavaScript -->
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Shown when photos are selected with Ctrl-click or Shift-click -->
+    <div id="selection-bar" class="selection-bar" hidden>
+        <span id="selection-count"></span>
+        <input id="selection-tag" class="tag-input" list="tag-suggestions" placeholder="tag">
+        <button id="selection-add" class="action-btn">Add tag</button>
+        <button id="selection-remove" class="action-btn">Remove tag</button>
+        <button id="selection-clear" class="action-btn">Clear selection</button>
     </div>
 
     <!-- Tag suggestions for every tag input; filled from /api/tags -->
