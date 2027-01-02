@@ -32,10 +32,19 @@ func (a *API) file(w http.ResponseWriter, r *http.Request) error {
 	defer f.Close()
 
 	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition",
-			mime.FormatMediaType("attachment", map[string]string{"filename": m.Name}))
+		if cd := contentDisposition(m.Name); cd != "" {
+			w.Header().Set("Content-Disposition", cd)
+		}
 	}
 	// Range requests (video seeking), If-Modified-Since and HEAD, all handled here.
 	http.ServeContent(w, r, m.Name, time.Unix(m.MTime, 0), f)
 	return nil
+}
+
+// contentDisposition builds the header that makes the browser save the file
+// under its original name, extension included. mime.FormatMediaType quotes
+// names with spaces and uses RFC 2231 encoding for non-ASCII names, so the
+// filename survives the HTTP header round trip.
+func contentDisposition(name string) string {
+	return mime.FormatMediaType("attachment", map[string]string{"filename": name})
 }

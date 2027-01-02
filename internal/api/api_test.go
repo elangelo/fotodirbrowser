@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -180,6 +181,62 @@ func TestFile(t *testing.T) {
 	} {
 		if got := get(mux, url).Code; got != want {
 			t.Errorf("%s: status %d, want %d", url, got, want)
+		}
+	}
+}
+
+// TestDownloadKeepsOriginalFilename guards against issue #3: downloading a
+// photo must save it with the original filename and extension, not a name
+// derived from /api/file/<id>?download=1 or from a resized copy.
+func TestDownloadKeepsOriginalFilename(t *testing.T) {
+	mux := newTestMux(t)
+	day := getDir(t, mux, "path=/2020/2020-01-01&sort=name")
+
+	withSpace := false
+	for _, m := range day.Media {
+		rec := get(mux, fmt.Sprintf("/api/file/%d?download=1", m.ID))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, want 200", m.Name, rec.Code)
+		}
+
+		header := rec.Header().Get("Content-Disposition")
+		disposition, params, err := mime.ParseMediaType(header)
+		if err != nil {
+			t.Fatalf("%s: Content-Disposition %q: %v", m.Name, header, err)
+		}
+		if disposition != "attachment" {
+			t.Errorf("%s: disposition = %q, want attachment", m.Name, disposition)
+		}
+		if params["filename"] != m.Name {
+			t.Errorf("%s: download filename = %q, want the original name", m.Name, params["filename"])
+		}
+		if got, want := filepath.Ext(params["filename"]), filepath.Ext(m.Name); got != want {
+			t.Errorf("%s: download extension = %q, want %q", m.Name, got, want)
+		}
+		if strings.Contains(m.Name, " ") {
+			withSpace = true
+		}
+	}
+	if !withSpace {
+		t.Error("no example filename contains a space; quoting is not exercised")
+	}
+}
+
+func TestContentDisposition(t *testing.T) {
+	names := []string{
+		"photo.jpg",
+		"kona process_111_JPG_Prev_0.jpg", // spaces need quoting
+		"été 2020.JPG",                    // non-ASCII and an uppercase extension
+		"日本語 2020.png",
+	}
+	for _, name := range names {
+		disposition, params, err := mime.ParseMediaType(contentDisposition(name))
+		if err != nil {
+			t.Errorf("%q: %v", name, err)
+			continue
+		}
+		if disposition != "attachment" || params["filename"] != name {
+			t.Errorf("%q: got disposition %q filename %q", name, disposition, params["filename"])
 		}
 	}
 }
