@@ -226,6 +226,10 @@ class PhotoBrowserApp {
             // A plain link: the browser streams the file to disk, even a 2 GB video.
             const a = document.createElement('a');
             a.href = `/api/file/${item.id}?download=1`;
+            // Keep the original name (and its extension) even if the browser
+            // ignores Content-Disposition and falls back to the URL.
+            a.download = item.name;
+            a.style.display = 'none';
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
